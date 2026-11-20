@@ -41,3 +41,8 @@ app-example
 # generated native folders
 /ios
 /android
+
+# GiveSwipe server data
+server/*.db
+server/*.db-shm
+server/*.db-wal

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apply to GiveSwipe</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="wrap narrow">
+    <header class="site">
+      <a class="logo" href="/">Give<span>Swipe</span></a>
+      <nav><a href="/status">Check status</a></nav>
+    </header>
+
+    <h1>Apply to be listed</h1>
+    <p class="muted">Applications go into a review queue. Before an application is accepted, we confirm that your Lightning Address can receive payments.</p>
+
+    <form id="apply" novalidate>
+      <div class="field">
+        <label for="name">Organization name</label>
+        <input id="name" name="name" required maxlength="120" autocomplete="organization">
+      </div>
+      <div class="field">
+        <label for="mission">Mission <span class="hint">What donors see on your card. 20&ndash;600 characters.</span></label>
+        <textarea id="mission" name="mission" required minlength="20" maxlength="600"></textarea>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label for="website">Website</label>
+          <input id="website" name="website" required placeholder="https://example.org" inputmode="url">
+        </div>
+        <div class="field">
+          <label for="email">Contact email</label>
+          <input id="email" name="email" type="email" required autocomplete="email" placeholder="team@example.org">
+        </div>
+      </div>
+      <div class="field">
+        <label for="lightningAddress">Lightning Address for payouts
+          <span class="hint">Where your donations are sent, e.g. <code>donate@yourwallet.com</code>.</span></label>
+        <input id="lightningAddress" name="lightningAddress" required autocapitalize="off" spellcheck="false" placeholder="donate@yourwallet.com">
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label for="category">Category</label>
+          <select id="category" name="category"><option value="">Choose one</option></select>
+        </div>
+        <div class="field">
+          <label for="taxId">Tax ID <span class="hint">Optional. EIN or local equivalent.</span></label>
+          <input id="taxId" name="taxId" maxlength="40">
+        </div>
+      </div>
+      <div class="field">
+        <label for="imageUrl">Card image URL <span class="hint">Optional. A portrait photo, served over https.</span></label>
+        <input id="imageUrl" name="imageUrl" placeholder="https://example.org/photo.jpg" inputmode="url">
+      </div>
+
+      <div id="error" class="notice bad hidden" role="alert"></div>
+      <button class="btn" type="submit" id="submit">Submit application</button>
+    </form>
+
+    <div id="done" class="hidden stack">
+      <div class="notice ok">Your application is in the review queue.</div>
+      <p><strong>Save this link.</strong> Use it to check your application's status. We can't show it to you again.</p>
+      <p><a id="statusLink" href="#"></a></p>
+      <button class="btn ghost small" id="copy" type="button">Copy link</button>
+    </div>
+
+    <footer><a href="/">Back to GiveSwipe</a></footer>
+  </div>
+  <script src="/apply.js"></script>
+</body>
+</html>

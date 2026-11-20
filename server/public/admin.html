@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>GiveSwipe Admin</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site">
+      <a class="logo" href="/">Give<span>Swipe</span> <span class="muted small">admin</span></a>
+      <nav><button class="btn ghost small hidden" id="signout" type="button">Sign out</button></nav>
+    </header>
+
+    <form id="login" class="card narrow stack">
+      <h2>Admin sign-in</h2>
+      <label for="token">Admin token <span class="hint">The server's <code>ADMIN_TOKEN</code>. Kept in this tab only.</span></label>
+      <input id="token" type="password" autocomplete="off" required>
+      <div id="loginError" class="notice bad hidden"></div>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+
+    <main id="main" class="hidden">
+      <div class="stats" id="stats"></div>
+      <div id="alerts"></div>
+
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="pending" aria-selected="true">Approval queue</button>
+        <button role="tab" data-tab="approved" aria-selected="false">Approved</button>
+        <button role="tab" data-tab="rejected" aria-selected="false">Rejected</button>
+        <button role="tab" data-tab="suspended" aria-selected="false">Suspended</button>
+        <button role="tab" data-tab="payouts" aria-selected="false">Payouts</button>
+      </div>
+
+      <section id="list" class="stack"></section>
+      <section id="payouts" class="hidden stack">
+        <div><button class="btn small" id="settle" type="button">Run settlement now</button>
+          <span class="muted small" id="settleMsg"></span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>When</th><th>Charity</th><th>Swipes</th><th>Amount</th><th>Sats (fee)</th><th>Status</th><th></th></tr></thead>
+          <tbody id="payoutRows"></tbody>
+        </table></div>
+      </section>
+    </main>
+  </div>
+  <script src="/admin.js"></script>
+</body>
+</html>

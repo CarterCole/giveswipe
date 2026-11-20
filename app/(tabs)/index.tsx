@@ -1,98 +1,108 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { SwipeDeck } from '@/components/SwipeDeck';
+import { formatCents } from '@/lib/api';
+import { useGiving } from '@/lib/giving';
+import { useRouter } from 'expo-router';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    const g = useGiving();
+    const router = useRouter();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+    useEffect(() => {
+        if (!g.notice) return;
+        const t = setTimeout(g.clearNotice, 3500);
+        return () => clearTimeout(t);
+    }, [g.notice, g.clearNotice]);
+
+    const label = formatCents(g.donationCents);
+    const canGive = g.availableCents >= g.donationCents;
+
+    let body: React.ReactNode;
+    if (g.error && !g.ready) {
+        body = (
+            <View style={styles.center}>
+                <Text style={styles.title}>Offline</Text>
+                <Text style={styles.muted}>{g.error}</Text>
+                <Pressable style={styles.button} onPress={g.refresh}>
+                    <Text style={styles.buttonText}>Try again</Text>
+                </Pressable>
+            </View>
+        );
+    } else if (!g.ready) {
+        body = <ActivityIndicator style={{ flex: 1 }} />;
+    } else if (g.charities.length === 0) {
+        body = (
+            <View style={styles.center}>
+                <Text style={styles.title}>No charities yet</Text>
+                <Text style={styles.muted}>Charities appear here after they are approved.</Text>
+            </View>
+        );
+    } else if (!canGive) {
+        body = (
+            <View style={styles.center}>
+                <Text style={styles.title}>Give {label} at a time</Text>
+                <Text style={styles.muted}>
+                    Add a few dollars once. Then each right swipe gives {label} to that charity. We bundle your swipes and pay
+                    each charity over Lightning.
+                </Text>
+                <Pressable style={styles.button} onPress={() => router.push('/giving')}>
+                    <Text style={styles.buttonText}>Add funds</Text>
+                </Pressable>
+            </View>
+        );
+    } else {
+        body = (
+            <SwipeDeck
+                charities={g.charities}
+                donationLabel={label}
+                onSwipeLeft={() => {}}
+                onSwipeRight={(c) => g.give(c)}
+            />
+        );
+    }
+
+    return (
+        <SafeAreaView style={styles.container}>
+            <View style={styles.header}>
+                <Text style={styles.logo}>
+                    Give<Text style={{ color: '#e2553d' }}>Swipe</Text>
+                </Text>
+                <Pressable style={styles.balance} onPress={() => router.push('/giving')}>
+                    <Text style={styles.balanceText}>{formatCents(g.availableCents)}</Text>
+                </Pressable>
+            </View>
+            {g.notice ? <Text style={styles.notice}>{g.notice}</Text> : null}
+            <View style={styles.contentContainer}>{body}</View>
+        </SafeAreaView>
+    );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+    container: { flex: 1, backgroundColor: '#fff' },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingTop: 8,
+    },
+    logo: { fontSize: 24, fontWeight: '800', color: '#1d1a16' },
+    balance: { backgroundColor: '#fdeae6', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+    balanceText: { color: '#b3361f', fontWeight: '700', fontSize: 16 },
+    notice: {
+        marginHorizontal: 20,
+        marginTop: 8,
+        padding: 10,
+        borderRadius: 10,
+        backgroundColor: '#fdf0d3',
+        color: '#8a5a00',
+        textAlign: 'center',
+    },
+    contentContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    center: { alignItems: 'center', paddingHorizontal: 32, gap: 12 },
+    title: { fontSize: 24, fontWeight: '800', color: '#1d1a16', textAlign: 'center' },
+    muted: { fontSize: 16, color: '#6b645b', textAlign: 'center', lineHeight: 22 },
+    button: { backgroundColor: '#e2553d', borderRadius: 999, paddingHorizontal: 24, paddingVertical: 12, marginTop: 8 },
+    buttonText: { color: 'white', fontWeight: '700', fontSize: 16 },
 });

@@ -1,0 +1,71 @@
+import { randomBytes } from "node:crypto";
+
+export type RailName = "mock" | "nwc" | "coinos";
+
+export type Config = {
+  port: number;
+  dbPath: string;
+  adminToken: string;
+  /** Hard ceiling on a single swipe donation, in US cents. */
+  maxDonationCents: number;
+  /** Rolling 24h ceiling per donor, in US cents. Stops runaway swiping. */
+  dailyCapCents: number;
+  /** A charity is paid once its unpaid pledges reach this many cents. */
+  payoutMinCents: number;
+  minTopupCents: number;
+  maxTopupCents: number;
+  settleIntervalMs: number;
+  rail: RailName;
+  /** nostr+walletconnect:// string for the pool wallet. Secret: env only. */
+  nwcUrl: string;
+  priceUrl: string;
+  /** Legacy custodial Coinos server (coinos-server), not Coinos v3. */
+  coinos: { url: string; token: string; pin: string };
+};
+
+const int = (v: string | undefined, fallback: number) => {
+  const n = Number.parseInt(v ?? "", 10);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const rail = (env.GIVESWIPE_RAIL ?? "mock") as RailName;
+  if (rail !== "mock" && rail !== "nwc" && rail !== "coinos") {
+    throw new Error(`GIVESWIPE_RAIL must be "mock", "nwc" or "coinos", got ${rail}`);
+  }
+
+  let adminToken = env.ADMIN_TOKEN ?? "";
+  if (!adminToken) {
+    if (rail !== "mock") throw new Error("ADMIN_TOKEN is required when moving real money");
+    adminToken = randomBytes(18).toString("base64url");
+    console.log(`[giveswipe] no ADMIN_TOKEN set; using a throwaway one for this run: ${adminToken}`);
+  }
+
+  const config: Config = {
+    port: int(env.PORT, 8787),
+    dbPath: env.DB_PATH ?? "giveswipe.db",
+    adminToken,
+    maxDonationCents: int(env.MAX_DONATION_CENTS, 5),
+    dailyCapCents: int(env.DAILY_CAP_CENTS, 500),
+    payoutMinCents: int(env.PAYOUT_MIN_CENTS, 100),
+    minTopupCents: int(env.MIN_TOPUP_CENTS, 100),
+    maxTopupCents: int(env.MAX_TOPUP_CENTS, 5000),
+    settleIntervalMs: int(env.SETTLE_INTERVAL_MS, 10 * 60 * 1000),
+    rail,
+    nwcUrl: env.NWC_URL ?? "",
+    priceUrl: env.PRICE_URL ?? "https://mempool.space/api/v1/prices",
+    coinos: {
+      url: (env.COINOS_URL ?? "http://localhost:3119").replace(/\/$/, ""),
+      token: env.COINOS_TOKEN ?? "",
+      pin: env.COINOS_PIN ?? "",
+    },
+  };
+
+  if (rail === "nwc" && !config.nwcUrl.startsWith("nostr+walletconnect://")) {
+    throw new Error("NWC_URL must be the pool wallet's nostr+walletconnect:// connection string");
+  }
+  if (rail === "coinos" && !config.coinos.token) {
+    throw new Error("COINOS_TOKEN (the platform wallet's JWT) is required for the coinos rail");
+  }
+  return config;
+}

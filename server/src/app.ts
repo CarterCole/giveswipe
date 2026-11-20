@@ -1,0 +1,118 @@
+import { timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+import { CATEGORIES, Charities } from "./charities.ts";
+import type { Config } from "./config.ts";
+import type { DB } from "./db.ts";
+import { HttpError, notFound, unauthorized } from "./errors.ts";
+import { makeHandler, type Req, Router, rateLimit } from "./http.ts";
+import type { Resolver } from "./lnaddress.ts";
+import { Ledger } from "./ledger.ts";
+import { MockRail, type Rail } from "./rails.ts";
+
+const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
+const PAGES = { "/": "index.html", "/apply": "apply.html", "/status": "status.html", "/admin": "admin.html" };
+
+const bearer = (req: Req) => {
+  const h = String(req.headers.authorization ?? "");
+  return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+};
+
+export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Resolver }) {
+  const { config, db, rail, resolve } = opts;
+  const ledger = new Ledger(db, rail, config);
+  const charities = new Charities(db, resolve);
+  const r = new Router();
+
+  const applyLimit = rateLimit(5, 60 * 60 * 1000);
+  const signupLimit = rateLimit(20, 60 * 60 * 1000);
+  const adminKey = Buffer.from(config.adminToken);
+
+  const donor = (req: Req) => {
+    const u = ledger.userForToken(bearer(req));
+    if (!u) throw unauthorized();
+    return u;
+  };
+  const admin = (req: Req) => {
+    const got = Buffer.from(bearer(req));
+    if (got.length !== adminKey.length || !timingSafeEqual(got, adminKey)) throw unauthorized();
+  };
+
+  // ---- public ----
+  r.get("/api/health", () => ({ ok: true, rail: rail.name }));
+  r.get("/api/config", () => ({
+    maxDonationCents: config.maxDonationCents,
+    dailyCapCents: config.dailyCapCents,
+    payoutMinCents: config.payoutMinCents,
+    minTopupCents: config.minTopupCents,
+    maxTopupCents: config.maxTopupCents,
+    categories: CATEGORIES,
+  }));
+  r.get("/api/charities", () => ({ charities: charities.listApproved() }));
+
+  // ---- charity applications ----
+  r.post("/api/charities/apply", async (req) => {
+    applyLimit(req.ip);
+    return charities.apply(req.body);
+  });
+  r.get("/api/charities/applications/:id", (req) =>
+    charities.status(req.params.id, req.query.get("token") ?? ""),
+  );
+
+  // ---- donors ----
+  r.post("/api/users", (req) => {
+    signupLimit(req.ip);
+    return ledger.createUser();
+  });
+  r.get("/api/me", (req) => ledger.summary(donor(req).id));
+  r.post("/api/topups", (req) => ledger.createTopup(donor(req).id, req.body?.cents));
+  r.get("/api/topups/:id", (req) => ledger.refreshTopup(donor(req).id, req.params.id));
+  r.post("/api/donations", (req) => ledger.donate(donor(req).id, req.body?.donations));
+  r.get("/api/donations", (req) => ({ charities: ledger.history(donor(req).id) }));
+
+  // ---- admin ----
+  r.get("/api/admin/charities", (req) => {
+    admin(req);
+    return { charities: charities.listForAdmin(req.query.get("status") ?? "pending") };
+  });
+  r.post("/api/admin/charities/:id/review", (req) => {
+    admin(req);
+    return charities.review(req.params.id, req.body?.decision, req.body?.note);
+  });
+  r.get("/api/admin/payouts", (req) => {
+    admin(req);
+    return { payouts: ledger.listPayouts() };
+  });
+  r.post("/api/admin/payouts/:id/resolve", (req) => {
+    admin(req);
+    return ledger.resolvePayout(req.params.id, req.body?.outcome, req.body?.ref);
+  });
+  r.post("/api/admin/settle", async (req) => {
+    admin(req);
+    return ledger.settle();
+  });
+  r.get("/api/admin/stats", (req) => {
+    admin(req);
+    const counts = Object.fromEntries(
+      (db.prepare(`SELECT status, COUNT(*) AS n FROM charities GROUP BY status`).all() as any[]).map((x) => [
+        x.status,
+        x.n,
+      ]),
+    );
+    return { charities: counts, ledger: ledger.reconcile() };
+  });
+
+  // ---- dev only: pretend a top-up invoice was paid ----
+  if (rail instanceof MockRail) {
+    r.post("/api/dev/topups/:id/pay", (req) => {
+      const t: any = db.prepare(`SELECT invoice_id FROM topups WHERE id = ?`).get(req.params.id);
+      if (!t || !rail.markPaid(t.invoice_id)) throw notFound("top-up not found");
+      return { ok: true };
+    });
+  }
+
+  const server = createServer(makeHandler(r, PUBLIC_DIR, PAGES));
+  return { server, ledger, charities, router: r };
+}
+
+export { HttpError };

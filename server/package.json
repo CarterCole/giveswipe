@@ -1,0 +1,19 @@
+{
+  "name": "giveswipe-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GiveSwipe micro-donation ledger, charity approval queue and Lightning payouts",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/main.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "typecheck": "../node_modules/.bin/tsc -p ."
+  },
+  "dependencies": {
+    "nostr-tools": "^2.26.1"
+  }
+}
