@@ -26,6 +26,14 @@ export type Config = {
   priceUrl: string;
   /** Legacy custodial Coinos server (coinos-server), not Coinos v3. */
   coinos: { url: string; token: string; pin: string };
+  /** *.test charities resolve and verify without the network. Always on for the mock rail. */
+  devTestDomains: boolean;
+  /** Fill an empty database with the fictional demo charities. */
+  demoSeed: boolean;
+  /** Let donors ask for test ecash (cashu rail on a mint with a fake Lightning backend). */
+  demoFaucet: boolean;
+  /** What one faucet request is worth, in US cents. */
+  demoFaucetCents: number;
 };
 
 const int = (v: string | undefined, fallback: number) => {
@@ -65,11 +73,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       token: env.COINOS_TOKEN ?? "",
       pin: env.COINOS_PIN ?? "",
     },
+    devTestDomains: rail === "mock" || env.DEV_TEST_DOMAINS === "1",
+    demoSeed: env.DEMO_SEED === "1",
+    demoFaucet: env.DEMO_FAUCET === "1",
+    demoFaucetCents: int(env.DEMO_FAUCET_CENTS, 200),
   };
 
   if (rail === "cashu" && !/^https?:\/\/./.test(config.cashuMintUrl)) {
     throw new Error("CASHU_MINT_URL must be the mint's URL, e.g. https://mint.example.com");
   }
+  if (config.demoFaucet && rail !== "cashu") throw new Error("DEMO_FAUCET needs the cashu rail (set CASHU_MINT_URL)");
   if (rail === "nwc" && !config.nwcUrl.startsWith("nostr+walletconnect://")) {
     throw new Error("NWC_URL must be the pool wallet's nostr+walletconnect:// connection string");
   }

@@ -154,9 +154,9 @@ export class CoinosRail implements Rail {
   }
 }
 
-export function makeRail(config: Config, resolve: Resolver, db: DB): Rail {
+export function makeRail(config: Config, resolve: Resolver, db: DB, fetchImpl?: typeof fetch): Rail {
   if (config.rail === "cashu") {
-    return new CashuRail({ mintUrl: config.cashuMintUrl, db, resolve, price: makePriceFeed(config.priceUrl) });
+    return new CashuRail({ mintUrl: config.cashuMintUrl, db, resolve, price: makePriceFeed(config.priceUrl), fetchImpl });
   }
   if (config.rail === "nwc") {
     return new NwcRail({ connectionString: config.nwcUrl, resolve, price: makePriceFeed(config.priceUrl) });

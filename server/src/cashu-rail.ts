@@ -30,6 +30,15 @@ const isSpentError = (e: any) =>
 
 type ProofRow = { secret: string; keyset_id: string; amount: number; c: string; dleq: string | null };
 
+// The app polls an open top-up every few seconds, and every donor's polls reach
+// the mint from this one server. A stock Nutshell mint allows an address 60
+// requests a minute. So the mint is asked about one quote after 2s, then 3s
+// later, then 4s, and from then on every 6s; and about all quotes together at
+// most this many times a minute. A poll that comes too soon just hears "not yet".
+const QUOTE_CHECK_STEP_MS = 1000;
+const QUOTE_CHECK_MAX_MS = 6000;
+const QUOTE_CHECKS_PER_MINUTE = 24;
+
 export class CashuRail implements Rail {
   name = "cashu";
   mintUrl: string;
@@ -39,6 +48,8 @@ export class CashuRail implements Rail {
   fetch: typeof fetch;
   private walletP: Promise<Wallet> | null = null;
   private minting = new Map<string, Promise<boolean>>();
+  private quoteAsked = new Map<string, { at: number; times: number }>();
+  private quoteAsks: number[] = [];
 
   constructor(opts: { mintUrl: string; db: DB; resolve: Resolver; price: PriceFeed; fetchImpl?: typeof fetch }) {
     this.mintUrl = normalizeMintUrl(opts.mintUrl);
@@ -120,10 +131,25 @@ export class CashuRail implements Rail {
     // The app polls; overlapping polls must not mint the same quote twice.
     let p = this.minting.get(quote);
     if (!p) {
+      if (!this.mayAskAbout(quote)) return Promise.resolve(false);
       p = this.mintQuote(quote).finally(() => this.minting.delete(quote));
       this.minting.set(quote, p);
     }
     return p;
+  }
+
+  /** Whether the mint may be asked about this quote now (see QUOTE_CHECKS_PER_MINUTE above). */
+  mayAskAbout(quote: string, t = Date.now()): boolean {
+    const last = this.quoteAsked.get(quote);
+    if (last && t - last.at < Math.min(QUOTE_CHECK_STEP_MS * (last.times + 1), QUOTE_CHECK_MAX_MS)) return false;
+    this.quoteAsks = this.quoteAsks.filter((at) => t - at < 60_000);
+    if (this.quoteAsks.length >= QUOTE_CHECKS_PER_MINUTE) return false;
+    this.quoteAsks.push(t);
+    this.quoteAsked.set(quote, { at: t, times: (last?.times ?? 0) + 1 });
+    if (this.quoteAsked.size > 5000) {
+      for (const [q, asked] of this.quoteAsked) if (t - asked.at > 10 * 60_000) this.quoteAsked.delete(q);
+    }
+    return true;
   }
 
   private async mintQuote(quote: string): Promise<boolean> {

@@ -1,8 +1,9 @@
 import { buildApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { now, openDb } from "./db.ts";
+import { Faucet, seedDemoCharities, testDomainResolver, testDomainVerifier, testWalletFetch } from "./demo.ts";
 import { type DomainVerifier, makeDomainVerifier } from "./domains.ts";
-import { makeResolver, normalizeLightningAddress, type Resolver } from "./lnaddress.ts";
+import { makeResolver, type Resolver } from "./lnaddress.ts";
 import { makeRail } from "./rails.ts";
 
 const config = loadConfig();
@@ -15,31 +16,25 @@ const stuck = db
   .run().changes;
 if (stuck) console.warn(`[giveswipe] ${stuck} payout(s) need review in /admin (status unknown)`);
 
-const realResolver = makeResolver();
 // On the mock rail (or with DEV_TEST_DOMAINS=1, e.g. against a local FakeWallet
-// mint), addresses at *.test resolve without touching the network.
-const devTestDomains = config.rail === "mock" || process.env.DEV_TEST_DOMAINS === "1";
-const resolve: Resolver =
-  devTestDomains
-    ? async (raw) => {
-        const { address, domain } = normalizeLightningAddress(raw);
-        if (!domain.endsWith(".test")) return realResolver(raw);
-        return { address, callback: `https://${domain}/cb`, minSendableMsat: 1000, maxSendableMsat: 1e11 };
-      }
-    : realResolver;
+// mint), Lightning Addresses and websites at *.test need no network lookup.
+const devTestDomains = config.devTestDomains;
+const resolve: Resolver = devTestDomains ? testDomainResolver(makeResolver()) : makeResolver();
+const verifyDomain: DomainVerifier = devTestDomains ? testDomainVerifier(makeDomainVerifier()) : makeDomainVerifier();
 
-// Same for charity websites at *.test: they verify without any lookup.
-const realVerifier = makeDomainVerifier();
-const verifyDomain: DomainVerifier =
-  devTestDomains
-    ? async (domain, website, token) =>
-        domain.endsWith(".test")
-          ? { verified: true, method: "dev", attempts: [{ method: "dev", where: domain, result: "*.test verifies in dev mode" }] }
-          : realVerifier(domain, website, token)
-    : realVerifier;
+// On the cashu rail the mint also stands in for the wallets of *.test charities,
+// so their payouts are real melts (see demo.ts).
+const railFetch = devTestDomains && config.rail === "cashu" ? testWalletFetch(config.cashuMintUrl) : undefined;
+const rail = makeRail(config, resolve, db, railFetch);
 
-const rail = makeRail(config, resolve, db);
-const { server, ledger } = buildApp({ config, db, rail, resolve, verifyDomain });
+if (config.demoSeed) {
+  const added = seedDemoCharities(db);
+  if (added) console.log(`[giveswipe] demo: added ${added} fictional charities to an empty database`);
+}
+const faucet = config.demoFaucet && rail.mintUrl ? new Faucet(rail.mintUrl) : undefined;
+if (faucet) console.log(`[giveswipe] demo: the test ecash faucet is on (${faucet.mintUrl})`);
+
+const { server, ledger } = buildApp({ config, db, rail, resolve, verifyDomain, faucet });
 
 // Proofs left pending by a melt that was interrupted: ask the mint how it ended.
 rail

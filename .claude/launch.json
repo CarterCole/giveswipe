@@ -23,11 +23,15 @@
       ],
       "env": {
         "ADMIN_TOKEN": "dev-admin",
-        "DB_PATH": "server/dev-cashu.db",
+        "DB_PATH": "server/demo.db",
         "CASHU_MINT_URL": "http://localhost:3338",
         "DEV_TEST_DOMAINS": "1",
         "PRICE_URL": "https://mempool.space/api/v1/prices",
-        "PORT": "8788"
+        "PORT": "8788",
+        "DEMO_SEED": "1",
+        "DEMO_FAUCET": "1",
+        "PAYOUT_MIN_CENTS": "25",
+        "SETTLE_INTERVAL_MS": "20000"
       },
       "port": 8788
     },
@@ -46,6 +50,22 @@
         "CI": "1"
       },
       "port": 8081
+    },
+    {
+      "name": "giveswipe-app-cashu",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "expo",
+        "start",
+        "--web",
+        "--port",
+        "8082"
+      ],
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://localhost:8788",
+        "CI": "1"
+      },
+      "port": 8082
     }
   ]
 }

@@ -4,11 +4,13 @@ import { fileURLToPath } from "node:url";
 import { CATEGORIES, Charities } from "./charities.ts";
 import type { Config } from "./config.ts";
 import type { DB } from "./db.ts";
+import type { Faucet } from "./demo.ts";
 import { type DomainVerifier, makeDomainVerifier } from "./domains.ts";
 import { HttpError, notFound, unauthorized } from "./errors.ts";
 import { makeHandler, type Req, Router, rateLimit } from "./http.ts";
 import type { Resolver } from "./lnaddress.ts";
 import { Ledger } from "./ledger.ts";
+import { centsToSatsCeil } from "./money.ts";
 import { MockRail, type Rail } from "./rails.ts";
 
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
@@ -26,8 +28,16 @@ const bearer = (req: Req) => {
   return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
 };
 
-export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Resolver; verifyDomain?: DomainVerifier }) {
-  const { config, db, rail, resolve } = opts;
+export function buildApp(opts: {
+  config: Config;
+  db: DB;
+  rail: Rail;
+  resolve: Resolver;
+  verifyDomain?: DomainVerifier;
+  /** Demo only: hands donors test ecash. See demo.ts. */
+  faucet?: Pick<Faucet, "drip">;
+}) {
+  const { config, db, rail, resolve, faucet } = opts;
   const ledger = new Ledger(db, rail, config);
   const charities = new Charities(db, resolve, opts.verifyDomain ?? makeDomainVerifier());
   const r = new Router();
@@ -59,7 +69,10 @@ export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Re
     payoutMinCents: config.payoutMinCents,
     minTopupCents: config.minTopupCents,
     maxTopupCents: config.maxTopupCents,
+    settleIntervalMs: config.settleIntervalMs,
     categories: CATEGORIES,
+    // Set when this server is a demo: fictional charities, or ecash that isn't worth anything.
+    demo: config.demoSeed || faucet ? { faucet: Boolean(faucet) } : null,
   }));
   r.get("/api/charities", () => ({ charities: charities.listApproved() }));
 
@@ -130,6 +143,18 @@ export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Re
     );
     return { rail: rail.name, charities: counts, ledger: ledger.reconcile(), pool };
   });
+
+  // ---- demo only: a little test ecash to paste into the app ----
+  if (faucet) {
+    const faucetLimit = rateLimit(6, 60 * 60 * 1000);
+    const faucetTotal = rateLimit(300, 60 * 60 * 1000);
+    r.post("/api/demo/faucet", async (req) => {
+      const u = donor(req);
+      faucetLimit(u.id);
+      faucetTotal("everyone");
+      return faucet.drip(centsToSatsCeil(config.demoFaucetCents, await rail.btcUsd()));
+    });
+  }
 
   // ---- dev only: pretend a top-up invoice was paid ----
   if (rail instanceof MockRail) {

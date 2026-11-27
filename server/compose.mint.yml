@@ -16,3 +16,6 @@ services:
       MINT_PRIVATE_KEY: giveswipe-dev-only-not-a-secret
       # Charge input fees like many real mints do, so fee handling is exercised.
       MINT_INPUT_FEE_PPK: "100"
+      # A stock mint allows an address 60 requests a minute. Fine for one server,
+      # too few for a test suite that plays donors, charities and the pool at once.
+      MINT_RATE_LIMIT: "FALSE"

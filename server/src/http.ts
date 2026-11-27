@@ -1,5 +1,6 @@
 // A deliberately small HTTP layer so the service has no dependencies.
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { bad, HttpError } from "./errors.ts";
@@ -72,9 +73,22 @@ const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".vtt": "text/vtt; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
   ".ico": "image/x-icon",
+  ".ttf": "font/ttf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
 };
 
 const PAGE_HEADERS = {
@@ -83,6 +97,68 @@ const PAGE_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 };
+
+// The web build of the app (expo export), when it has been copied to
+// public/app, is served under /app. Its pages carry their own inline bootstrap
+// scripts and styles, and the landing page may show it in a frame.
+const APP_HEADERS = {
+  "content-security-policy":
+    "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+
+/** Map a request path to a file under the public folder. */
+export function locateStatic(pathname: string, pages: Record<string, string>): { rel: string; app: boolean } {
+  if (pathname === "/app" || pathname.startsWith("/app/")) {
+    // expo-router's static export writes one .html per route: /app/giving -> app/giving.html
+    const rest = pathname.slice(4).replace(/\/+$/, "");
+    if (rest === "") return { rel: "app/index.html", app: true };
+    return { rel: extname(rest) ? `app${rest}` : `app${rest}.html`, app: true };
+  }
+  return { rel: pages[pathname] ?? pathname, app: false };
+}
+
+/** One byte range, as browsers ask for when they play video. Null: send the whole file. */
+export function parseRange(header: string | undefined, size: number): [number, number] | "unsatisfiable" | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((header ?? "").trim());
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === "") {
+    const suffix = Number(m[2]);
+    if (suffix === 0) return "unsatisfiable";
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size || start > end) return "unsatisfiable";
+  return [start, end];
+}
+
+/**
+ * Who is calling, for rate limits. Directly connected: the socket's address.
+ * Behind reverse proxies set TRUST_PROXY to how many there are; each appends the
+ * address it saw to X-Forwarded-For, so the client is that many entries from the
+ * right. Entries further left were sent by the client and can't be trusted.
+ */
+export function clientIp(forwardedFor: string | string[] | undefined, socketAddress: string | undefined, trustProxy: string | undefined): string {
+  const hops = Number.parseInt(trustProxy ?? "", 10);
+  if (hops > 0) {
+    const chain = String(forwardedFor ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (chain.length) return chain[Math.max(0, chain.length - hops)];
+  }
+  return socketAddress ?? "";
+}
+
+const cacheFor = (rel: string) =>
+  rel.startsWith("app/_expo/") || rel.startsWith("app/assets/")
+    ? "public, max-age=31536000, immutable" // file names carry a content hash
+    : /\.(?:jpg|jpeg|png|webp|gif|svg|ico|mp4|webm|woff2?|ttf)$/i.test(rel)
+      ? "public, max-age=3600"
+      : "no-cache";
 
 export function makeHandler(router: Router, publicDir: string, pages: Record<string, string>) {
   return async (req: IncomingMessage, res: ServerResponse) => {
@@ -106,9 +182,7 @@ export function makeHandler(router: Router, publicDir: string, pages: Record<str
         const m = router.match(method, url.pathname);
         if (!m) throw new HttpError(404, "not found");
         const body = method === "POST" ? await readJson(req) : {};
-        // Behind a reverse proxy, set TRUST_PROXY=1 so rate limits key on the real client.
-        const forwarded = process.env.TRUST_PROXY === "1" ? req.headers["x-forwarded-for"] : undefined;
-        const ip = String(forwarded ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+        const ip = clientIp(req.headers["x-forwarded-for"], req.socket.remoteAddress, process.env.TRUST_PROXY);
         const out = await m.handler({
           method,
           path: url.pathname,
@@ -129,27 +203,51 @@ export function makeHandler(router: Router, publicDir: string, pages: Record<str
       return;
     }
 
-    if (method !== "GET") {
+    if (method !== "GET" && method !== "HEAD") {
       send(405, { error: "method not allowed" });
       return;
     }
-    const file = pages[url.pathname] ?? url.pathname;
-    const full = normalize(join(publicDir, file));
-    if (!full.startsWith(publicDir)) {
-      send(404, { error: "not found" });
+    let pathname = url.pathname;
+    try {
+      pathname = decodeURIComponent(pathname);
+    } catch {}
+    const { rel, app } = locateStatic(pathname, pages);
+    const base = app ? APP_HEADERS : PAGE_HEADERS;
+    const full = normalize(join(publicDir, rel));
+    let size = -1;
+    if (full.startsWith(publicDir) && !full.includes("\0")) {
+      const info = await stat(full).catch(() => null);
+      if (info?.isFile()) size = info.size;
+    }
+    if (size < 0) {
+      res.writeHead(404, { "content-type": "text/html; charset=utf-8", ...base });
+      res.end(method === "HEAD" ? undefined : "<!doctype html><title>Not found</title><p>Not found. <a href=/>GiveSwipe</a></p>");
       return;
     }
-    try {
-      const data = await readFile(full);
-      res.writeHead(200, {
-        "content-type": TYPES[extname(full)] ?? "application/octet-stream",
-        ...PAGE_HEADERS,
-      });
-      res.end(data);
-    } catch {
-      res.writeHead(404, { "content-type": "text/html; charset=utf-8", ...PAGE_HEADERS });
-      res.end("<!doctype html><title>Not found</title><p>Not found. <a href=/>GiveSwipe</a></p>");
+    const headers = {
+      "content-type": TYPES[extname(full).toLowerCase()] ?? "application/octet-stream",
+      "cache-control": cacheFor(rel),
+      "accept-ranges": "bytes",
+      ...base,
+    };
+    const range = parseRange(req.headers.range, size);
+    if (range === "unsatisfiable") {
+      res.writeHead(416, { ...headers, "content-range": `bytes */${size}` }).end();
+      return;
     }
+    const [start, end] = range ?? [0, size - 1];
+    res.writeHead(range ? 206 : 200, {
+      ...headers,
+      "content-length": String(size === 0 ? 0 : end - start + 1),
+      ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+    });
+    if (method === "HEAD" || size === 0) {
+      res.end();
+      return;
+    }
+    createReadStream(full, { start, end })
+      .on("error", () => res.destroy())
+      .pipe(res);
   };
 }
 
