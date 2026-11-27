@@ -1,8 +1,8 @@
 import { SwipeDeck } from '@/components/SwipeDeck';
-import { formatCents } from '@/lib/api';
+import { api, formatCents } from '@/lib/api';
 import { useGiving } from '@/lib/giving';
 import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 export default function HomeScreen() {
@@ -17,6 +17,27 @@ export default function HomeScreen() {
 
     const label = formatCents(g.donationCents);
     const canGive = g.availableCents >= g.donationCents;
+
+    // On a demo server a visitor can start with one tap: the faucet mints a test
+    // token and it goes through the same redeem path as a pasted one.
+    const [starting, setStarting] = useState<string | null>(null);
+    const [startError, setStartError] = useState<string | null>(null);
+    const { token, refresh } = g;
+    const tryWithTestEcash = async () => {
+        if (!token || starting) return;
+        setStartError(null);
+        try {
+            setStarting('Minting test ecash at the mint…');
+            const drip = await api.faucet(token);
+            setStarting('Swapping the token into the pool…');
+            await api.redeemEcash(token, drip.token);
+            await refresh();
+        } catch (e) {
+            setStartError((e as Error).message);
+        } finally {
+            setStarting(null);
+        }
+    };
 
     let body: React.ReactNode;
     if (g.error && !g.ready) {
@@ -46,9 +67,25 @@ export default function HomeScreen() {
                     Add a little once{g.config?.ecash ? ', with Cashu ecash or Lightning' : ''}. Then each right swipe gives{' '}
                     {label} to that charity. We bundle your swipes and pay each charity in one Lightning payment.
                 </Text>
-                <Pressable style={styles.button} onPress={() => router.push('/giving')}>
-                    <Text style={styles.buttonText}>Add funds</Text>
-                </Pressable>
+                {g.config?.demo?.faucet ? (
+                    <>
+                        <Pressable
+                            accessibilityRole="button"
+                            style={[styles.button, starting !== null && styles.disabled]}
+                            disabled={starting !== null}
+                            onPress={tryWithTestEcash}>
+                            <Text style={styles.buttonText}>{starting ?? 'Try it with test ecash'}</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" onPress={() => router.push('/giving')}>
+                            <Text style={styles.link}>or paste your own token</Text>
+                        </Pressable>
+                        {startError ? <Text style={styles.error}>{startError}</Text> : null}
+                    </>
+                ) : (
+                    <Pressable accessibilityRole="button" style={styles.button} onPress={() => router.push('/giving')}>
+                        <Text style={styles.buttonText}>Add funds</Text>
+                    </Pressable>
+                )}
             </View>
         );
     } else {
@@ -125,4 +162,7 @@ const styles = StyleSheet.create({
     muted: { fontSize: 16, color: '#6b645b', textAlign: 'center', lineHeight: 22 },
     button: { backgroundColor: '#e2553d', borderRadius: 999, paddingHorizontal: 24, paddingVertical: 12, marginTop: 8 },
     buttonText: { color: 'white', fontWeight: '700', fontSize: 16 },
+    disabled: { opacity: 0.6 },
+    link: { color: '#6b645b', fontSize: 14, textDecorationLine: 'underline' },
+    error: { color: '#a42b1a', textAlign: 'center' },
 });

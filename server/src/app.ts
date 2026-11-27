@@ -131,6 +131,11 @@ export function buildApp(opts: {
     admin(req);
     return ledger.settle();
   });
+  // What the server takes the caller's address to be: for setting TRUST_PROXY right.
+  r.get("/api/admin/whoami", (req) => {
+    admin(req);
+    return { ip: req.ip, forwardedFor: req.headers["x-forwarded-for"] ?? null };
+  });
   r.get("/api/admin/stats", async (req) => {
     admin(req);
     let pool: unknown = null;
