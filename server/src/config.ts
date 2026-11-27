@@ -76,7 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     payoutMinCents: int(env.PAYOUT_MIN_CENTS, 100),
     payoutFeeBps: int(env.PAYOUT_FEE_BPS, 150),
     payoutFeeMinSats: int(env.PAYOUT_FEE_MIN_SATS, 4),
-    topupSweepMs: int(env.TOPUP_SWEEP_MS, 5000),
+    topupSweepMs: int(env.TOPUP_SWEEP_MS, 7500), // 60 s / 8, the sweep's share of the mint's quote checks
     minTopupCents: int(env.MIN_TOPUP_CENTS, 100),
     maxTopupCents: int(env.MAX_TOPUP_CENTS, 5000),
     settleIntervalMs: int(env.SETTLE_INTERVAL_MS, 10 * 60 * 1000),

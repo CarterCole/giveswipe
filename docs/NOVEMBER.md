@@ -51,6 +51,8 @@ git diff --stat 2172335 HEAD
 | 2026-11-27 19:00 | `af47c58` | The demo video on the site and in the README |
 | 2026-11-27 19:03 | `593b38d` | The final cut of the video, and more room for the tab bar in a browser |
 | 2026-11-27 19:04 | `fb7463d` | The scripts that make the demo film |
+| 2026-11-27 19:06 | `bd73a35` | This page and the launch posts brought up to date |
+| 2026-11-27 19:18 | `0e686d6` | Fixes from the last check before submission: a donor not credited after a lost swap, stale payout rows, a balance that came back |
 
 Later commits are in `git log`. They bring these pages up to date and fix what the last checks found.
 
@@ -210,9 +212,19 @@ Later commits are in `git log`. They bring these pages up to date and fix what t
 
 The demo film: 85 seconds of the running app and site, narrated, with subtitles. It plays on the landing page, the README links to it, and the scripts that make it are in [`video/`](../video/README.md). The footage is the real product, filmed in a headless browser.
 
+### November 27: `0e686d6`
+
+"Fix what the last check before submission found." 15 files, 259 lines added. Ten small defects. In the worst, a donor went uncredited when a lost answer met a restore that was already running. In none was anything paid or credited twice.
+
+- **The pool.** A swap whose answer was lost while a restore of everything was running left the donor uncredited, though the pool kept the ecash. An operation asking about its own lost outputs now counts the ones another restore stored first. A payout whose change can't be asked for is booked with no fee, not with all that was left over. The mint is asked at most 24 times a minute: 16 for the apps and 8 for the server's own sweep of open top-ups, each with its own share. The sweep checks every 7.5 seconds to match. The pool's status leaves a payout in flight alone.
+- **The ledger.** A payout that keeps failing the same way now keeps the latest attempt's row, with its figures and time, where it used to keep the first. A payout an admin marked as failed always keeps its own row.
+- **The server.** A route parameter that is not valid percent-encoding is a 404, not a 500.
+- **The app.** A balance read before a batch of swipes was sent is not shown after it. The deck does not jump back to the card just swiped when the list is reloaded at the same moment. The first load fetches the charities once. A failed re-read of the balance no longer drops a charity list that already arrived.
+- **Tests.** 6 more: 3 in `server/test/cashu.test.ts`, 2 in `server/test/platform.test.ts` and 1 in `server/test/demo.test.ts`. Each fails on the code before the fix. 89 in all.
+
 ## How the reviews were done
 
-The fixes in `83c33d3` and `433732f` came from four reviews run in parallel on the afternoon of November 27, each by a separate Claude Code agent with one subject: the Cashu rail against the library's source and the NUT specs, the ledger's accounting, the server from the point of view of an outsider, and the app in a browser. Each reviewer had to reproduce what it reported, on a local mint or a scratch copy, before reporting it. A second round then checked the fixes themselves for regressions.
+The fixes in `83c33d3` and `433732f` came from four reviews run in parallel on the afternoon of November 27, each by a separate Claude Code agent with one subject: the Cashu rail against the library's source and the NUT specs, the ledger's accounting, the server from the point of view of an outsider, and the app in a browser. Each reviewer had to reproduce what it reported, on a local mint or a scratch copy, before reporting it. A second round then checked the fixes themselves for regressions. A last round of three, on the rail, the ledger and the app, ran against the finished code just before submission. It found nothing paid or credited twice, and the ten small defects it did find are the ones fixed in `0e686d6` and the commit after it.
 
 ## How it was built
 

@@ -55,13 +55,15 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
             const [list, first, cfg] = await Promise.all([api.charities(), api.me(t), api.config().catch(() => null)]);
             // Swipes sent while this was on its way made that balance out of date:
             // showing it would hand the donor their nickels back. Read it again.
-            let me = first;
+            // If that re-read fails, keep the balance we have: the list and config still count.
+            let me: Summary | null = first;
             while (flushed.current !== seen) {
                 seen = flushed.current;
-                me = await api.me(t);
+                me = await api.me(t).catch(() => null);
+                if (!me) break;
             }
             setCharities(list);
-            setSummary(me);
+            if (me) setSummary(me);
             if (cfg) setConfig(cfg);
             setError(null);
         } catch (e) {

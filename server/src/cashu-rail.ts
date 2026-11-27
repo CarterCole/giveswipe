@@ -262,13 +262,10 @@ export class CashuRail implements Rail {
       if (t - last.at < gap) return false;
     }
     this.quoteAsks = this.quoteAsks.filter((a) => t - a.at < 60_000);
-    // Each side has its own share of the minute. The sweep may also use what
-    // the apps leave over, but its asks never count against theirs.
-    const fromSweep = this.quoteAsks.filter((a) => a.background).length;
-    const fromApps = this.quoteAsks.length - fromSweep;
-    if (background) {
-      if (fromSweep >= QUOTE_CHECKS_FOR_SWEEP && this.quoteAsks.length >= QUOTE_CHECKS_PER_MINUTE) return false;
-    } else if (fromApps >= QUOTE_CHECKS_PER_MINUTE - QUOTE_CHECKS_FOR_SWEEP) return false;
+    // Each side has its own share of the minute: the apps 16, the sweep 8. So the
+    // mint is asked at most 24 times, and neither side can use up the other's.
+    const share = background ? QUOTE_CHECKS_FOR_SWEEP : QUOTE_CHECKS_PER_MINUTE - QUOTE_CHECKS_FOR_SWEEP;
+    if (this.quoteAsks.filter((a) => a.background === background).length >= share) return false;
     this.quoteAsks.push({ at: t, background });
     this.quoteAsked.set(quote, { at: t, times: (last?.times ?? 0) + 1 });
     if (this.quoteAsked.size > 5000) {
