@@ -224,7 +224,7 @@ The demo film: 85 seconds of the running app and site, narrated, with subtitles.
 
 ## How the reviews were done
 
-The fixes in `83c33d3` and `433732f` came from four reviews run in parallel on the afternoon of November 27, each by a separate Claude Code agent with one subject: the Cashu rail against the library's source and the NUT specs, the ledger's accounting, the server from the point of view of an outsider, and the app in a browser. Each reviewer had to reproduce what it reported, on a local mint or a scratch copy, before reporting it. A second round then checked the fixes themselves for regressions. A last round of three, on the rail, the ledger and the app, ran against the finished code just before submission. It found nothing paid or credited twice, and the ten small defects it did find are the ones fixed in `0e686d6` and the commit after it.
+The fixes in `83c33d3` and `433732f` came from four reviews run in parallel on the afternoon of November 27, each by a separate Claude Code agent with one subject: the Cashu rail against the library's source and the NUT specs, the ledger's accounting, the server from the point of view of an outsider, and the app in a browser. Each reviewer had to reproduce what it reported, on a local mint or a scratch copy, before reporting it. A second round then checked the fixes themselves for regressions. A last round of three, on the rail, the ledger and the app, ran against the finished code just before submission. It found nothing paid or credited twice, and the ten small defects it did find are the ones fixed in `0e686d6` and `9d6fbb3`.
 
 ## How it was built
 
