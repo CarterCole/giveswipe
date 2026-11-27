@@ -1,0 +1,61 @@
+# GiveSwipe in one command: a throwaway Cashu mint, the server and the web build
+# of the app.
+#
+#   docker compose up --build
+#
+# Then open http://localhost:8787/app for the app, or http://localhost:8787/admin
+# and sign in with the token demo-admin. No real money moves: the mint runs
+# FakeWallet, which stands in for Lightning and pays its own invoices.
+#
+# If a port is taken:  GIVESWIPE_PORT=8899 MINT_PORT=3339 docker compose up --build
+# To start over:       docker compose down -v
+services:
+  mint:
+    image: cashubtc/nutshell:0.22.1
+    command: poetry run mint
+    ports:
+      - "${MINT_PORT:-3338}:3338"
+    environment:
+      MINT_BACKEND_BOLT11_SAT: FakeWallet
+      MINT_LISTEN_HOST: 0.0.0.0
+      MINT_LISTEN_PORT: "3338"
+      # Dev only. A real mint's key is a secret.
+      MINT_PRIVATE_KEY: giveswipe-dev-only-not-a-secret
+      # Charge input fees like many real mints do, so fee handling is exercised.
+      MINT_INPUT_FEE_PPK: "100"
+      # A stock mint allows an address 60 requests a minute. Here every donor's
+      # top-up and every charity's payout reaches the mint from the one server.
+      MINT_RATE_LIMIT: "FALSE"
+    # The app starts once the mint answers, so its first call to the mint works.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3338/v1/info', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  app:
+    build: .
+    depends_on:
+      mint:
+        condition: service_healthy
+    ports:
+      - "${GIVESWIPE_PORT:-8787}:8787"
+    environment:
+      CASHU_MINT_URL: http://mint:3338
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-demo-admin}
+      # Charities at *.test addresses resolve and verify without the network.
+      DEV_TEST_DOMAINS: "1"
+      DEMO_SEED: "1"
+      DEMO_FAUCET: "1"
+      # Pay charities out quickly, so a demo shows a payout within a minute.
+      PAYOUT_MIN_CENTS: "25"
+      SETTLE_INTERVAL_MS: "20000"
+    volumes:
+      - data:/data
+    # Node as PID 1 ignores SIGTERM; with an init process the container stops at once.
+    init: true
+    restart: unless-stopped
+
+volumes:
+  data:

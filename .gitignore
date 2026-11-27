@@ -6,6 +6,7 @@ node_modules/
 # Expo
 .expo/
 dist/
+server/public/app/
 web-build/
 expo-env.d.ts
 
@@ -49,3 +50,10 @@ server/*.db-wal
 
 # Upstream coinos-server clone used for local testing; not part of GiveSwipe
 /backend/
+
+# The live demo's settings and data, when deploy/compose.live.yml is run from here
+deploy/.env
+deploy/data/
+
+# Python
+__pycache__/

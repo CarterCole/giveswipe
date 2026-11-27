@@ -36,6 +36,26 @@
       "port": 8788
     },
     {
+      "name": "giveswipe-server-testnut",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--disable-warning=ExperimentalWarning",
+        "server/src/main.ts"
+      ],
+      "env": {
+        "ADMIN_TOKEN": "dev-admin",
+        "DB_PATH": "server/testnut.db",
+        "CASHU_MINT_URL": "https://testnut.cashu.space",
+        "DEV_TEST_DOMAINS": "1",
+        "DEMO_SEED": "1",
+        "DEMO_FAUCET": "1",
+        "PAYOUT_MIN_CENTS": "25",
+        "SETTLE_INTERVAL_MS": "3600000",
+        "PORT": "8787"
+      },
+      "port": 8787
+    },
+    {
       "name": "giveswipe-app",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

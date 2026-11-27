@@ -12,5 +12,12 @@ module.exports = ({ config }) => {
       );
     }
   }
+  // The web export that the server hosts under /app (see the Dockerfile) sets
+  // EXPO_BASE_URL=/app, so its script and asset URLs carry that prefix. Unset,
+  // which is every other build and normal dev, nothing changes.
+  const baseUrl = process.env.EXPO_BASE_URL;
+  if (baseUrl) {
+    config.experiments = { ...config.experiments, baseUrl };
+  }
   return config;
 };

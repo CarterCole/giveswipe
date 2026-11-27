@@ -1,0 +1,28 @@
+# Keep the build context small. The image needs the app source and server/,
+# nothing else. A pattern without **/ only matches at the repo root.
+.git
+node_modules
+server/node_modules
+ios
+android
+.expo
+dist
+web-build
+backend
+docs
+.claude
+.vscode
+
+# A web export built outside Docker. The image makes its own.
+server/public/app
+
+# Databases, secrets and the live demo's data never go into an image.
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/.env
+**/.env.*
+deploy/data
+
+**/.DS_Store
+**/*.tsbuildinfo
