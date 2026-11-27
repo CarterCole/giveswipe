@@ -1,0 +1,100 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:02.850
+This is GiveSwipe.
+
+2
+00:00:02.850 --> 00:00:06.220
+Swipe right on a cause,
+and you just gave it a nickel.
+
+3
+00:00:06.330 --> 00:00:10.344
+A five cent gift can't
+exist on a card network.
+
+4
+00:00:10.344 --> 00:00:12.830
+The fee is bigger than the gift.
+
+5
+00:00:12.940 --> 00:00:17.841
+Even on Lightning, paying an invoice
+for every single swipe is too slow,
+
+6
+00:00:17.841 --> 00:00:19.810
+and it costs too much.
+
+7
+00:00:19.920 --> 00:00:24.470
+So GiveSwipe keeps the money as Cashu ecash.
+
+8
+00:00:24.580 --> 00:00:26.637
+You top up once.
+
+9
+00:00:26.637 --> 00:00:31.697
+Paste an ecash token, and the server
+swaps it at the mint right away,
+
+10
+00:00:31.697 --> 00:00:33.760
+so it can't be spent twice.
+
+11
+00:00:33.870 --> 00:00:38.660
+Or pay a Lightning invoice
+that the mint itself issues.
+
+12
+00:00:38.770 --> 00:00:42.943
+After that, every swipe is
+just a line in a ledger.
+
+13
+00:00:42.943 --> 00:00:45.490
+It's instant, and it's free.
+
+14
+00:00:45.600 --> 00:00:52.075
+Every charity here has proved it controls
+its own domain, with a DNS record, a file,
+
+15
+00:00:52.075 --> 00:00:53.420
+or a meta tag.
+
+16
+00:00:53.530 --> 00:00:59.323
+When a charity's swipes add up,
+the pool melts ecash at the mint,
+
+17
+00:00:59.323 --> 00:01:03.030
+and sends one Lightning
+payment for the whole batch.
+
+18
+00:01:03.140 --> 00:01:06.195
+Hundreds of nickels. One payment.
+
+19
+00:01:06.195 --> 00:01:09.070
+And you can see exactly what was delivered.
+
+20
+00:01:09.180 --> 00:01:14.120
+It's open source, and it was built
+this November, for Nut November.
+
+21
+00:01:14.230 --> 00:01:20.570
+Try the live demo, on a test mint,
+at giveswipe.cartercole.net.
+
+22
+00:01:20.680 --> 00:01:23.980
+The code is on GitHub. Go swipe right.

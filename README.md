@@ -6,7 +6,9 @@ A 5 cent gift cannot survive card fees, and paying a Lightning invoice for every
 
 **Try it:** [giveswipe.cartercole.net/app](https://giveswipe.cartercole.net/app) is the app in a browser, on a public Cashu test mint. Press "Try it with test ecash", then swipe. The sats are not real and the charities are made up. The site that charities see is at [giveswipe.cartercole.net](https://giveswipe.cartercole.net).
 
-<!-- DEMO_VIDEO -->
+[![The GiveSwipe demo video: a phone showing a charity card, with the words Swipe right to give a nickel](docs/media/poster.jpg)](https://giveswipe.cartercole.net/media/giveswipe-demo.mp4)
+
+The picture links to a 90 second demo with narration and subtitles. The file is in the repo too: [`server/public/media/giveswipe-demo.mp4`](server/public/media/giveswipe-demo.mp4).
 
 <img src="docs/media/app-swipe.jpg" alt="The GiveSwipe app on an iPhone: a charity card with its verified domain, a balance of $1.89, and the pass and give buttons" width="270">
 

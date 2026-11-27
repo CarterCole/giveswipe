@@ -45,8 +45,11 @@ git diff --stat 2172335 HEAD
 | 2026-11-27 18:42 | `83c33d3` | Fixes from a review of the server: requests that could stop or stall it, payout fees, top-ups credited without the app asking |
 | 2026-11-27 18:42 | `2dbc5de` | A memory limit and a higher application limit for the public demo |
 | 2026-11-27 18:45 | `8670d32` | A page title and description for the web build of the app |
+| 2026-11-27 18:54 | `433732f` | Fixes from reviews of the app and the Cashu rail: a double press that gave twice, a pool that keeps paying after a mint is reset |
+| 2026-11-27 18:55 | `6a37dcf` | The README, the landing page, the privacy and support pages, and this page |
+| 2026-11-27 18:56 | `a043f8f` | The submission answers and the launch posts |
 
-Later commits, including the one that added this page, are in `git log`.
+Later commits are in `git log`. The last ones add the demo video to the site and the README and bring these pages up to date.
 
 ### November 20: `b196275`
 
@@ -178,6 +181,31 @@ Later commits, including the one that added this page, are in `git log`.
 ### November 27: `8670d32`
 
 "Give the web build of the app a page title and description." 1 file, 8 lines added.
+
+### November 27: `433732f`
+
+"Fix what the app and Cashu reviews found." 10 files, 161 lines added.
+
+- **The app.** A second press while a card was flying off gave twice to the same charity and skipped the next card. An animation that is cut short no longer counts, and each position is decided once. The balance no longer jumps back up after a batch of swipes. "Open in Lightning wallet" no longer opens a blank tab in a browser. `cashu://` and `web+cashu://` links are accepted as tokens.
+- **The pool after a mint reset.** One proof on a keyset the mint no longer lists parked every payout as unknown. Such proofs are now left out, and a payout that can't pick its proofs fails cleanly.
+- **Key rotation.** A token minted after the mint rotated its keys could not be read until a restart. The wallet now reloads the mint's keysets when it can't decode a token.
+- **A busy mint.** It is reported as busy, not as an internal error, and is not taken as an answer about an invoice. A quote that stays unpaid rests after every 15 checks.
+- **Tests.** 1 more, for that rest. 83 in all.
+
+### November 27: `6a37dcf`
+
+"Rewrite the README, redesign the landing page and document November." 10 files, 1,697 lines added.
+
+- The README, `server/README.md` and this page replace the starter's README.
+- The landing page is rewritten for donors, charities and anyone who wants to see how Cashu is used. The privacy and support pages cover ecash top-ups and the payout fee.
+
+### November 27: `a043f8f`
+
+"Add the submission answers and launch posts." 2 files, in `docs/hackathon/`.
+
+## How the reviews were done
+
+The fixes in `83c33d3` and `433732f` came from four reviews run in parallel on the afternoon of November 27, each by a separate Claude Code agent with one subject: the Cashu rail against the library's source and the NUT specs, the ledger's accounting, the server from the point of view of an outsider, and the app in a browser. Each reviewer had to reproduce what it reported, on a local mint or a scratch copy, before reporting it. A second round then checked the fixes themselves for regressions.
 
 ## How it was built
 

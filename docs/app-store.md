@@ -41,7 +41,7 @@ Built with Xcode 27 (iOS 27 SDK), the app crashes on launch on iOS 27. UIKit sto
    ```
 
    `eas init` writes the project ID into `app.json`; commit that change.
-4. Deploy the server (`server/`) at an https URL with the `nwc` rail, `ADMIN_TOKEN` and `NWC_URL` set (see `server/README.md`). Then give the build that URL:
+4. Deploy the server (`server/`) at an https URL with the `cashu` rail: `CASHU_MINT_URL` set to the mint that holds the pool, and `ADMIN_TOKEN` (see `server/README.md`; [`deploy/README.md`](../deploy/README.md) has a container for it). Then give the build that URL:
 
    ```bash
    eas env:create --name EXPO_PUBLIC_API_URL --value https://YOUR-SERVER --environment production --visibility plaintext

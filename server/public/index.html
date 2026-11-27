@@ -8,6 +8,12 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="GiveSwipe: swipe right to give a nickel">
   <meta property="og:description" content="An open-source app for giving a few cents at a time. Swipes are ledger entries on a pool of Cashu ecash, and each charity gets one batched payment.">
+  <meta property="og:url" content="https://giveswipe.cartercole.net/">
+  <meta property="og:image" content="https://giveswipe.cartercole.net/img/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="GiveSwipe: swipe right to give a nickel. A phone shows a charity card with a give button.">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fbf8f3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#15130f" media="(prefers-color-scheme: dark)">
@@ -263,7 +269,7 @@
           </li>
           <li>
             <h3><b class="lp-step">4</b> Pay out</h3>
-            <p>When a charity&rsquo;s unpaid total reaches $1, the pool melts proofs (<span class="lp-nb">NUT-05</span>) to pay one invoice fetched from the charity&rsquo;s Lightning Address over <span class="lp-nb">LNURL-pay</span>. Each payout keeps back 1.5%, at least 4 sats, for the mint&rsquo;s Lightning fees. Unused fee reserve comes back as change (<span class="lp-nb">NUT-08</span>).</p>
+            <p>When a charity&rsquo;s unpaid total reaches $1, the pool melts proofs (<span class="lp-nb">NUT-05</span>) to pay one invoice fetched from the charity&rsquo;s Lightning Address over <span class="lp-nb">LNURL-pay</span>. Each payout keeps back a small allowance (1.5% by default, at least 4 sats) for the mint&rsquo;s Lightning fees. Unused fee reserve comes back as change (<span class="lp-nb">NUT-08</span>).</p>
           </li>
         </ol>
 
@@ -307,7 +313,7 @@
               <div><dt>1. Apply</dt><dd>Apply with a Lightning Address. It has to resolve before your application is accepted.</dd></div>
               <div><dt>2. Verify</dt><dd>Prove you control your website&rsquo;s domain with a DNS TXT record, a file under <code>/.well-known</code>, or a meta tag on your home page.</dd></div>
               <div><dt>3. Get approved</dt><dd>An admin cannot approve you until the domain verifies. Your card then shows a verified-domain badge.</dd></div>
-              <div><dt>4. Get paid</dt><dd>One payment each time your total reaches $1. Each payout keeps back 1.5%, at least 4 sats, to pay the mint&rsquo;s Lightning fees.</dd></div>
+              <div><dt>4. Get paid</dt><dd>One payment each time your total reaches $1. Each payout keeps back a small allowance (1.5% by default, at least 4 sats) to pay the mint&rsquo;s Lightning fees.</dd></div>
             </dl>
             <div class="lp-side-cta">
               <a class="btn lp-btn lp-btn-dark" href="/apply">List your charity</a>
@@ -330,13 +336,17 @@
           <div class="lp-demo-copy">
             <p class="lp-eyebrow">Demo</p>
             <h2 class="lp-h2" id="lp-demo-title">Watch <em>the demo</em></h2>
-            <p>The demo video is linked from the README on GitHub.</p>
-            <a class="btn lp-btn lp-btn-primary" href="https://github.com/CarterCole/giveswipe#readme" rel="noopener">Open the README<svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-out"/></svg></a>
+            <p>A minute and a half, narrated: topping up with ecash, a few swipes, and one payout from the mint. Then try it yourself; the test ecash is free.</p>
+            <a class="btn lp-btn lp-btn-primary" href="/app"><svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-play"/></svg>Try the live demo</a>
           </div>
           <!-- Put the video, or a linked poster image, in place of the comment below.
                Keep the div free of other text: while it holds only the comment, the
                stamps drawn after it are shown instead. -->
-          <div class="lp-demo-media"><!-- DEMO_VIDEO --></div>
+          <div class="lp-demo-media"><video controls preload="none" playsinline poster="/media/poster.jpg" aria-label="GiveSwipe demo video, about 90 seconds, with narration and subtitles">
+              <source src="/media/giveswipe-demo.mp4" type="video/mp4">
+              <track kind="captions" src="/media/captions.vtt" srclang="en" label="English">
+              <a href="/media/giveswipe-demo.mp4">Download the demo video</a>
+            </video></div>
           <div class="lp-demo-art" aria-hidden="true">
             <span class="lp-stamp lp-stamp-pass">PASS</span>
             <span class="lp-stamp lp-stamp-give">GIVE 5&cent;</span>
