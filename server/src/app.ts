@@ -46,6 +46,9 @@ export function buildApp(opts: {
   const signupLimit = rateLimit(config.signupLimitPerHour, 60 * 60 * 1000);
   const verifyLimit = rateLimit(30, 60 * 60 * 1000);
   const ecashLimit = rateLimit(30, 60 * 60 * 1000);
+  // Every Lightning top-up is a quote at the mint that then has to be watched.
+  const topupLimit = rateLimit(20, 60 * 60 * 1000);
+  const topupAddressLimit = rateLimit(300, 60 * 60 * 1000);
   const adminKey = Buffer.from(config.adminToken);
 
   const donor = (req: Req) => {
@@ -67,6 +70,8 @@ export function buildApp(opts: {
     maxDonationCents: config.maxDonationCents,
     dailyCapCents: config.dailyCapCents,
     payoutMinCents: config.payoutMinCents,
+    payoutFeeBps: config.payoutFeeBps,
+    payoutFeeMinSats: config.payoutFeeMinSats,
     minTopupCents: config.minTopupCents,
     maxTopupCents: config.maxTopupCents,
     settleIntervalMs: config.settleIntervalMs,
@@ -95,7 +100,12 @@ export function buildApp(opts: {
     return ledger.createUser();
   });
   r.get("/api/me", (req) => ledger.summary(donor(req).id));
-  r.post("/api/topups", (req) => ledger.createTopup(donor(req).id, req.body?.cents));
+  r.post("/api/topups", (req) => {
+    const u = donor(req);
+    topupLimit(u.id);
+    topupAddressLimit(req.ip);
+    return ledger.createTopup(u.id, req.body?.cents);
+  });
   r.get("/api/topups/:id", (req) => ledger.refreshTopup(donor(req).id, req.params.id));
   r.post("/api/topups/ecash", (req) => {
     const u = donor(req);
@@ -144,15 +154,25 @@ export function buildApp(opts: {
   });
   r.get("/api/admin/stats", async (req) => {
     admin(req);
-    let pool: unknown = null;
+    const books = ledger.reconcile();
+    let pool: any = null;
     if (rail.poolStatus) pool = await rail.poolStatus().catch((e) => ({ error: (e as Error).message }));
+    // The books always add up in cents. What can go wrong is the pool not
+    // holding enough ecash to back them, so compare the two at today's price.
+    if (pool && !pool.error) {
+      const rate = await rail.btcUsd().catch(() => 0);
+      if (rate > 0) {
+        pool.owedSats = centsToSatsCeil(books.donorBalancesCents + books.pendingCents + books.inFlightCents, rate);
+        pool.shortSats = Math.max(0, pool.owedSats - pool.unspentSats - pool.pendingSats);
+      }
+    }
     const counts = Object.fromEntries(
       (db.prepare(`SELECT status, COUNT(*) AS n FROM charities GROUP BY status`).all() as any[]).map((x) => [
         x.status,
         x.n,
       ]),
     );
-    return { rail: rail.name, charities: counts, ledger: ledger.reconcile(), pool };
+    return { rail: rail.name, charities: counts, ledger: books, pool };
   });
 
   // ---- demo only: a little test ecash to paste into the app ----
@@ -176,7 +196,14 @@ export function buildApp(opts: {
     });
   }
 
-  const server = createServer(makeHandler(r, PUBLIC_DIR, PAGES));
+  // Whatever a request does, it must not be able to stop the process.
+  const handle = makeHandler(r, PUBLIC_DIR, PAGES);
+  const server = createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      console.error("[giveswipe] request failed", req.method, req.url, e);
+      res.destroy();
+    });
+  });
   return { server, ledger, charities, router: r };
 }
 

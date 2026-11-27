@@ -1,5 +1,6 @@
 // Lightning Address (LUD-16) resolution: name@domain -> LNURL-pay endpoint.
 import { isIP } from "node:net";
+import { readCapped } from "./domains.ts";
 import { bad } from "./errors.ts";
 import { bolt11AmountMsat } from "./nwc.ts";
 
@@ -41,7 +42,8 @@ export function makeResolver(fetchImpl: typeof fetch = fetch): Resolver {
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      body = await res.json();
+      // Never res.json(): the other side decides how much that buffers.
+      body = JSON.parse(await readCapped(res));
     } catch (e) {
       throw bad(`could not reach ${address}: ${(e as Error).message}`);
     }
@@ -58,8 +60,10 @@ export function makeResolver(fetchImpl: typeof fetch = fetch): Resolver {
     } catch {}
     if (!callbackHost || !isPublicHost(callbackHost)) throw bad(`${address} returned a callback on a private host`);
     const minSendableMsat = Number(body.minSendable);
-    const maxSendableMsat = Number(body.maxSendable);
-    if (!(minSendableMsat > 0) || !(maxSendableMsat >= minSendableMsat)) {
+    // Wallets report limits like 21M BTC in msat, beyond what a JS number or
+    // SQLite's reader holds exactly. Anything that large just means "no limit".
+    const maxSendableMsat = Math.min(Math.floor(Number(body.maxSendable)), Number.MAX_SAFE_INTEGER);
+    if (!Number.isSafeInteger(minSendableMsat) || !(minSendableMsat > 0) || !(maxSendableMsat >= minSendableMsat)) {
       throw bad(`${address} returned invalid send limits`);
     }
     return { address, callback: body.callback, minSendableMsat, maxSendableMsat };
@@ -84,7 +88,9 @@ export async function fetchInvoice(
   const url = new URL(ln.callback);
   url.searchParams.set("amount", String(msat));
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000), redirect: "error" });
-  const body: any = await res.json().catch(() => ({}));
+  const body: any = await readCapped(res)
+    .then(JSON.parse)
+    .catch(() => ({}));
   if (!res.ok || body?.status === "ERROR" || typeof body?.pr !== "string") {
     throw new Error(`${address} did not return an invoice: ${body?.reason ?? `HTTP ${res.status}`}`);
   }

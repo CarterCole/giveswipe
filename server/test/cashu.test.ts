@@ -294,13 +294,16 @@ describe("the whole platform on the cashu rail", { skip: mintUp ? false : `no mi
     const p = s.body.payouts[0];
     assert.equal(p.status, "sent", JSON.stringify(p));
     assert.equal(p.cents, 150);
-    assert.equal(p.sats, 1500);
+    // 150 cents is 1,500 sats here; 1.5% (23 sats) stays in the pool to pay the mint's fees.
+    assert.equal(p.sats, 1477);
 
     const stats = (await call("GET", "/api/admin/stats", undefined, ADMIN)).body;
     assert.equal(stats.rail, "cashu");
     assert.equal(stats.ledger.balanced, true);
     assert.equal(stats.pool.pendingSats, 0);
-    assert.ok(stats.pool.unspentSats > 0 && stats.pool.unspentSats < 2000 - 1500);
+    // About 2,000 sats came in and 1,477 went out; what was kept back for fees and not used is still here.
+    assert.ok(stats.pool.unspentSats >= 2000 - 1500 && stats.pool.unspentSats <= 2000 - 1477, `pool holds ${stats.pool.unspentSats}`);
+    assert.equal(stats.pool.shortSats, 0, "so the pool covers the 50 cents the donor still has");
   });
 
   test("Lightning top-up through the mint credits the donor once it's paid", async () => {

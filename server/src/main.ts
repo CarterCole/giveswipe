@@ -45,6 +45,12 @@ const { server, ledger } = buildApp({ config, db, rail, resolve, verifyDomain, f
   if (p) console.log(`[giveswipe] ecash pool at ${p.mint}: ${p.unspentSats} sats in ${p.proofs} proofs, ${p.pendingSats} pending`);
 })().catch((e) => console.error("[giveswipe] could not check the ecash pool:", (e as Error).message));
 
+// Open Lightning top-ups are checked here, one per tick and in turn, so a donor
+// who pays and closes the app is still credited.
+setInterval(() => {
+  ledger.sweepTopups().catch((e) => console.error("[giveswipe] top-up check failed:", (e as Error).message));
+}, config.topupSweepMs).unref();
+
 setInterval(() => {
   ledger
     .settle()
@@ -57,6 +63,9 @@ setInterval(() => {
 server.listen(config.port, () => {
   console.log(`[giveswipe] listening on http://localhost:${config.port} (rail: ${rail.name}) at ${new Date(now()).toISOString()}`);
 });
+
+// Money may be in flight: a stray rejection is logged, it does not end the process.
+process.on("unhandledRejection", (e) => console.error("[giveswipe] unhandled rejection", e));
 
 // Stop when asked to (docker stop, a process manager): finish the requests in
 // hand, close the database, and go. A payout that is mid-flight is parked as

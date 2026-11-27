@@ -17,6 +17,9 @@ export interface AppConfig {
     dailyCapCents: number;
     /** A charity is paid once its unpaid swipes add up to this. */
     payoutMinCents: number;
+    /** Kept back from each payout to pay the mint's Lightning fees: basis points, with a floor in sats. */
+    payoutFeeBps: number;
+    payoutFeeMinSats: number;
     minTopupCents: number;
     maxTopupCents: number;
     /** Set on a demo server: the charities are fictional and the ecash is worth nothing. */

@@ -21,6 +21,12 @@ const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DONATION_ID = /^[A-Za-z0-9_-]{8,64}$/;
 export const MAX_BATCH = 200;
+// A donor may have this many unpaid Lightning invoices open at once; each one
+// is a quote at the mint that has to be watched.
+const MAX_OPEN_TOPUPS = 3;
+const OPEN_TOPUP_MS = 10 * 60 * 1000;
+// The server keeps checking an unpaid invoice by itself for this long.
+const TOPUP_SWEEP_MS = 2 * 60 * 60 * 1000;
 
 export type DonationInput = { id: string; charityId: string; cents?: number };
 export type DonationResult = {
@@ -90,6 +96,14 @@ export class Ledger {
     if (!Number.isInteger(c) || c < this.config.minTopupCents || c > this.config.maxTopupCents) {
       throw bad(`top-up must be between ${this.config.minTopupCents} and ${this.config.maxTopupCents} cents`);
     }
+    const open = (
+      this.db
+        .prepare(`SELECT COUNT(*) AS n FROM topups WHERE user_id = ? AND status = 'pending' AND method = 'lightning' AND created_at > ?`)
+        .get(userId, now() - OPEN_TOPUP_MS) as { n: number }
+    ).n;
+    if (open >= MAX_OPEN_TOPUPS) {
+      throw new HttpError(429, "you already have a few invoices open; pay one of them or try again in a few minutes");
+    }
     const rate = await this.rail.btcUsd();
     // Round sats up so the pool always receives at least what we credit.
     const sats = centsToSatsCeil(c, rate);
@@ -156,21 +170,44 @@ export class Ledger {
     return { ...this.topupView(id), feeSats: got.feeSats };
   }
 
-  /** Ask the rail whether the invoice is paid; credit the donor exactly once. */
+  /** The donor's app asks about its top-up. Credits it if the rail says it is paid. */
   async refreshTopup(userId: string, topupId: string) {
     const t: any = this.db.prepare(`SELECT * FROM topups WHERE id = ? AND user_id = ?`).get(topupId, userId);
     if (!t) throw notFound("top-up not found");
-    if (t.status === "pending" && (await this.rail.isInvoicePaid(t.invoice_id))) {
-      tx(this.db, () => {
-        const changed = this.db
-          .prepare(`UPDATE topups SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'`)
-          .run(now(), t.id).changes;
-        if (changed === 1) {
-          this.db.prepare(`UPDATE users SET balance_cents = balance_cents + ? WHERE id = ?`).run(t.cents, userId);
-        }
-      });
-    }
+    if (t.status === "pending") await this.creditIfPaid(t, false);
     return this.topupView(t.id);
+  }
+
+  /** Ask the rail whether the invoice is paid; credit the donor exactly once. */
+  private async creditIfPaid(t: { id: string; user_id: string; cents: number; invoice_id: string }, background: boolean) {
+    if (!(await this.rail.isInvoicePaid(t.invoice_id, background))) return false;
+    return tx(this.db, () => {
+      const changed = this.db
+        .prepare(`UPDATE topups SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'`)
+        .run(now(), t.id).changes;
+      if (changed === 1) {
+        this.db.prepare(`UPDATE users SET balance_cents = balance_cents + ? WHERE id = ?`).run(t.cents, t.user_id);
+      }
+      return changed === 1;
+    });
+  }
+
+  /**
+   * Credit Lightning top-ups without the app having to ask: a donor who pays the
+   * invoice and closes the app still gets their balance. Each call looks at the
+   * open top-up that has waited longest since it was last looked at, so every
+   * donor gets a turn however hard anyone else polls. Run on a timer (main.ts).
+   */
+  async sweepTopups(): Promise<{ id: string; credited: boolean } | null> {
+    const t: any = this.db
+      .prepare(
+        `SELECT * FROM topups WHERE status = 'pending' AND method = 'lightning' AND created_at > ?
+         ORDER BY COALESCE(checked_at, 0), created_at LIMIT 1`,
+      )
+      .get(now() - TOPUP_SWEEP_MS);
+    if (!t) return null;
+    this.db.prepare(`UPDATE topups SET checked_at = ? WHERE id = ?`).run(now(), t.id);
+    return { id: t.id, credited: await this.creditIfPaid(t, true) };
   }
 
   // ---- donations -----------------------------------------------------------
@@ -296,7 +333,12 @@ export class Ledger {
         .prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(cents), 0) AS cents FROM donations WHERE payout_id = ?`)
         .get(payoutId);
       // Floor: never send the charity more than donors actually gave.
-      const sats = centsToSatsFloor(sum.cents, rate);
+      const gross = centsToSatsFloor(sum.cents, rate);
+      // The mint asks for a Lightning fee reserve and its input fees on top of
+      // what it pays out, and the pool holds only what donors put in. So a
+      // little of every batch stays behind to pay them. What the mint doesn't
+      // use comes back as change and stays in the pool.
+      const sats = Math.max(0, gross - this.feeAllowance(gross));
       this.db
         .prepare(`UPDATE payouts SET cents = ?, donation_count = ?, sats = ? WHERE id = ?`)
         .run(sum.cents, sum.n, sats, payoutId);
@@ -304,13 +346,12 @@ export class Ledger {
     });
 
     const msat = claimed.sats * 1000;
+    if (claimed.sats < 1) return this.payoutView(this.release(payoutId, "too small to send once the fees are kept back"));
     if (c.ln_min_sendable_msat && msat < c.ln_min_sendable_msat) {
-      this.release(payoutId, `below the charity wallet's minimum (${c.ln_min_sendable_msat / 1000} sats)`);
-      return this.payoutView(payoutId);
+      return this.payoutView(this.release(payoutId, `below the charity wallet's minimum (${c.ln_min_sendable_msat / 1000} sats)`));
     }
     if (c.ln_max_sendable_msat && msat > c.ln_max_sendable_msat) {
-      this.release(payoutId, `above the charity wallet's maximum (${c.ln_max_sendable_msat / 1000} sats)`);
-      return this.payoutView(payoutId);
+      return this.payoutView(this.release(payoutId, `above the charity wallet's maximum (${c.ln_max_sendable_msat / 1000} sats)`));
     }
 
     try {
@@ -319,36 +360,59 @@ export class Ledger {
       this.markSent(payoutId, r.ref, r.feeSats);
     } catch (e) {
       const definite = e instanceof RailError && e.definite;
-      if (definite) this.release(payoutId, (e as Error).message);
-      else {
-        this.db
-          .prepare(`UPDATE payouts SET status = 'unknown', error = ? WHERE id = ?`)
-          .run((e as Error).message, payoutId);
-      }
+      if (definite) return this.payoutView(this.release(payoutId, (e as Error).message));
+      this.db
+        .prepare(`UPDATE payouts SET status = 'unknown', error = ? WHERE id = ?`)
+        .run((e as Error).message, payoutId);
     }
     return this.payoutView(payoutId);
   }
 
+  /** Sats kept back from a payout of `grossSats` to pay the mint's fees. */
+  feeAllowance(grossSats: number): number {
+    return Math.max(this.config.payoutFeeMinSats, Math.ceil((grossSats * this.config.payoutFeeBps) / 10_000));
+  }
+
   markSent(payoutId: string, ref: string | null, feeSats: number | null) {
     tx(this.db, () => {
-      this.db
+      const changed = this.db
         .prepare(
-          `UPDATE payouts SET status = 'sent', rail_ref = ?, fee_sats = ?, completed_at = ?, error = NULL WHERE id = ?`,
+          `UPDATE payouts SET status = 'sent', rail_ref = ?, fee_sats = ?, completed_at = ?, error = NULL
+           WHERE id = ? AND status IN ('sending', 'unknown')`,
         )
-        .run(ref, feeSats, now(), payoutId);
-      this.db.prepare(`UPDATE donations SET status = 'settled' WHERE payout_id = ?`).run(payoutId);
+        .run(ref, feeSats, now(), payoutId).changes;
+      if (changed === 1) this.db.prepare(`UPDATE donations SET status = 'settled' WHERE payout_id = ?`).run(payoutId);
     });
   }
 
-  /** The payment definitely did not happen: return its donations to the pending pool. */
-  release(payoutId: string, error: string) {
-    tx(this.db, () => {
-      this.db
-        .prepare(`UPDATE payouts SET status = 'failed', error = ?, completed_at = ? WHERE id = ?`)
-        .run(error, now(), payoutId);
+  /**
+   * The payment definitely did not happen: return its donations to the pending
+   * pool. If this charity's last payout failed for the same reason, that row
+   * stands for this attempt too, so a payout that can't go out doesn't add a
+   * row on every run. Returns the id of the row that records the failure.
+   */
+  release(payoutId: string, error: string): string {
+    return tx(this.db, () => {
+      const changed = this.db
+        .prepare(`UPDATE payouts SET status = 'failed', error = ?, completed_at = ? WHERE id = ? AND status IN ('sending', 'unknown')`)
+        .run(error, now(), payoutId).changes;
+      if (changed !== 1) return payoutId;
       this.db
         .prepare(`UPDATE donations SET status = 'pending', payout_id = NULL WHERE payout_id = ?`)
         .run(payoutId);
+      const before: any = this.db
+        .prepare(
+          `SELECT id, status, error FROM payouts
+           WHERE charity_id = (SELECT charity_id FROM payouts WHERE id = ?) AND id != ?
+           ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        )
+        .get(payoutId, payoutId);
+      if (before?.status === "failed" && before.error === error) {
+        this.db.prepare(`DELETE FROM payouts WHERE id = ?`).run(payoutId);
+        this.db.prepare(`UPDATE payouts SET completed_at = ? WHERE id = ?`).run(now(), before.id);
+        return before.id as string;
+      }
+      return payoutId;
     });
   }
 
@@ -356,11 +420,12 @@ export class Ledger {
   resolvePayout(payoutId: string, outcome: unknown, ref?: string) {
     const p: any = this.db.prepare(`SELECT status FROM payouts WHERE id = ?`).get(payoutId);
     if (!p) throw notFound("payout not found");
-    if (p.status !== "unknown" && p.status !== "sending") {
-      throw new HttpError(409, `payout is already ${p.status}`);
-    }
+    // "sending" is a payment in flight, not a question for a human: marking it
+    // failed would return its donations and pay the charity a second time.
+    if (p.status === "sending") throw new HttpError(409, "this payout is still being sent; wait for it to finish");
+    if (p.status !== "unknown") throw new HttpError(409, `payout is already ${p.status}`);
     if (outcome === "sent") this.markSent(payoutId, ref ?? null, null);
-    else if (outcome === "failed") this.release(payoutId, "marked failed by admin");
+    else if (outcome === "failed") return this.payoutView(this.release(payoutId, "marked failed by admin"));
     else throw bad('outcome must be "sent" or "failed"');
     return this.payoutView(payoutId);
   }
@@ -407,7 +472,7 @@ export class Ledger {
     const settled = one(`SELECT COALESCE(SUM(cents), 0) AS v FROM donations WHERE status = 'settled'`);
     const satsPaid = one(`SELECT COALESCE(SUM(sats), 0) AS v FROM payouts WHERE status = 'sent'`);
     const feeSats = one(`SELECT COALESCE(SUM(fee_sats), 0) AS v FROM payouts WHERE status = 'sent'`);
-    const unknownPayouts = one(`SELECT COUNT(*) AS v FROM payouts WHERE status IN ('unknown', 'sending')`);
+    const unknownPayouts = one(`SELECT COUNT(*) AS v FROM payouts WHERE status = 'unknown'`);
     return {
       toppedUpCents: toppedUp,
       donorBalancesCents: balances,

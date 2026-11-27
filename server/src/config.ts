@@ -13,6 +13,15 @@ export type Config = {
   dailyCapCents: number;
   /** A charity is paid once its unpaid pledges reach this many cents. */
   payoutMinCents: number;
+  /**
+   * What is kept back from each payout to pay the mint's Lightning fee reserve
+   * and input fees, in basis points of the payout, with a floor in sats. The
+   * pool holds only what donors put in, so the fees have to come out of the batch.
+   */
+  payoutFeeBps: number;
+  payoutFeeMinSats: number;
+  /** How often the server checks one open Lightning top-up by itself. */
+  topupSweepMs: number;
   minTopupCents: number;
   maxTopupCents: number;
   settleIntervalMs: number;
@@ -65,6 +74,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxDonationCents: int(env.MAX_DONATION_CENTS, 5),
     dailyCapCents: int(env.DAILY_CAP_CENTS, 500),
     payoutMinCents: int(env.PAYOUT_MIN_CENTS, 100),
+    payoutFeeBps: int(env.PAYOUT_FEE_BPS, 150),
+    payoutFeeMinSats: int(env.PAYOUT_FEE_MIN_SATS, 4),
+    topupSweepMs: int(env.TOPUP_SWEEP_MS, 5000),
     minTopupCents: int(env.MIN_TOPUP_CENTS, 100),
     maxTopupCents: int(env.MAX_TOPUP_CENTS, 5000),
     settleIntervalMs: int(env.SETTLE_INTERVAL_MS, 10 * 60 * 1000),

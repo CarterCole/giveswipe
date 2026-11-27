@@ -14,7 +14,16 @@ import { makePriceFeed, NwcRail } from "./nwc-rail.ts";
 export type Invoice = { id: string; bolt11: string; sats: number };
 export type PaymentResult = { ref: string; feeSats: number };
 export type EcashReceipt = { sats: number; feeSats: number };
-export type PoolStatus = { mint: string; unspentSats: number; pendingSats: number; proofs: number };
+export type PoolStatus = {
+  mint: string;
+  unspentSats: number;
+  pendingSats: number;
+  proofs: number;
+  /** What donors' balances and unpaid donations come to at today's price, when known. */
+  owedSats?: number;
+  /** How far the pool falls short of that. Zero when it covers it. */
+  shortSats?: number;
+};
 
 /**
  * Thrown by payLightningAddress. `definite` means the rail is sure no money
@@ -34,7 +43,8 @@ export interface Rail {
   name: string;
   btcUsd(): Promise<number>;
   createInvoice(sats: number, memo: string): Promise<Invoice>;
-  isInvoicePaid(invoiceId: string): Promise<boolean>;
+  /** `background` is the server's own sweep, as opposed to a donor's app asking. */
+  isInvoicePaid(invoiceId: string, background?: boolean): Promise<boolean>;
   payLightningAddress(address: string, sats: number, memo: string): Promise<PaymentResult>;
 
   // ---- ecash (cashu rail only) ----

@@ -48,7 +48,8 @@ export function instructions(domain: string, website: string, token: string) {
     token,
     dns: { type: "TXT", names: [domain, `_giveswipe.${domain}`], value },
     file: { url: `https://${domain}${WELL_KNOWN_PATH}`, contents: value },
-    meta: { page: website, tag: `<meta name="${META_NAME}" content="${token}">` },
+    // The home page only: one URL that serves someone's text doesn't prove the domain.
+    meta: { page: new URL("/", website).href, tag: `<meta name="${META_NAME}" content="${token}">` },
   };
 }
 
@@ -86,7 +87,9 @@ export function isPrivateAddress(ip: string): boolean {
 /** Pull the tokens out of every <meta name="giveswipe-verification"> tag. */
 export function metaTokens(html: string): string[] {
   const out: string[] = [];
-  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+  // [^<>] and not [^>]: a tag ends at the next angle bracket either way, so a
+  // page of unclosed "<meta " can't make this scan to the end again and again.
+  for (const m of html.matchAll(/<meta\b[^<>]*>/gi)) {
     const tag = m[0];
     const name = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag);
     if ((name?.[1] ?? name?.[2] ?? name?.[3] ?? "").trim().toLowerCase() !== META_NAME) continue;
@@ -119,7 +122,7 @@ export function makeDomainVerifier(
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (next.protocol !== "https:") throw new Error("redirected off https");
       const host = next.hostname.toLowerCase();
-      if (host !== domain && !host.endsWith(`.${domain}`)) throw new Error(`redirected to another domain (${host})`);
+      if (host !== domain && host !== `www.${domain}`) throw new Error(`redirected to another host (${host})`);
       const addrs = await lookup(host);
       if (addrs.length === 0) throw new Error(`${host} does not resolve`);
       if (addrs.some(isPrivateAddress)) throw new Error(`${host} resolves to a private address`);
@@ -175,19 +178,23 @@ export function makeDomainVerifier(
       attempts.push({ method: "file", where: fileUrl, result: (e as Error).message });
     }
 
+    // Only ever the home page. A path chosen by the applicant could be a page
+    // that serves anyone's text (a wiki's raw view, an upload, a paste).
+    const home = new URL("/", website).href;
     try {
-      const html = await get(website, domain);
-      if (metaTokens(html).includes(token)) return done("meta", website);
-      attempts.push({ method: "meta", where: website, result: "no matching meta tag on the page" });
+      const html = await get(home, domain);
+      if (metaTokens(html).includes(token)) return done("meta", home);
+      attempts.push({ method: "meta", where: home, result: "no matching meta tag on the page" });
     } catch (e) {
-      attempts.push({ method: "meta", where: website, result: (e as Error).message });
+      attempts.push({ method: "meta", where: home, result: (e as Error).message });
     }
 
     return { verified: false, method: null, attempts };
   };
 }
 
-async function readCapped(res: Response): Promise<string> {
+/** The start of a response body, at most 512 KB of it, whatever the server sends. */
+export async function readCapped(res: Response): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

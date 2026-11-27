@@ -30,6 +30,11 @@ export default function GivingScreen() {
     const demo = g.config?.demo ?? null;
     const devRail = g.config?.rail === 'mock';
     const threshold = formatCents(g.config?.payoutMinCents ?? 100);
+    const feeBps = g.config?.payoutFeeBps ?? 0;
+    const feeNote =
+        feeBps > 0
+            ? ` A small part of each payment (${feeBps / 100}%, or ${g.config?.payoutFeeMinSats ?? 0} sats if that is more) pays the mint's Lightning fees.`
+            : '';
 
     const load = useCallback(async () => {
         if (!g.token) return;
@@ -129,7 +134,7 @@ export default function GivingScreen() {
                 </View>
                 <Text style={styles.muted}>
                     Swipes are bundled. Each charity gets one Lightning payment once its total reaches {threshold}, and
-                    that money shows here as delivered.
+                    that money shows here as delivered.{feeNote}
                 </Text>
 
                 <Text style={styles.h2}>Add funds</Text>

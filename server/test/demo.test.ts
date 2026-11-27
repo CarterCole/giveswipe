@@ -132,7 +132,12 @@ describe("asking the mint about an unpaid invoice", () => {
     const t0 = 2_000_000;
     let allowed = 0;
     for (let i = 0; i < 100; i++) if (r.mayAskAbout(`quote-${i}`, t0 + i)) allowed++;
-    assert.equal(allowed, 24, "a hundred donors polling at once cost 24 requests, not 100");
+    assert.equal(allowed, 16, "a hundred donors polling at once cost 16 requests, not 100");
+    // The rest of the minute's 24 is kept for the server's own sweep, which goes
+    // through open top-ups in turn. No client can use it up.
+    let swept = 0;
+    for (let i = 0; i < 100; i++) if (r.mayAskAbout(`other-${i}`, t0 + 200 + i, true)) swept++;
+    assert.equal(swept, 8);
     assert.equal(r.mayAskAbout("quote-0", t0 + 61_000), true, "and a minute later there is room again");
   });
 });
@@ -236,6 +241,23 @@ describe("static files and the web app", () => {
     assert.equal((await fetch(`${base}/clip.mp4`, { method: "DELETE" })).status, 405);
   });
 
+  test("a request target the URL parser refuses gets a 400 and the server lives on", async () => {
+    const { request } = await import("node:http");
+    const port = Number(new URL(base).port);
+    for (const path of ["//", "///", "//[", "/\\["]) {
+      const status = await new Promise<number>((done, fail) => {
+        request({ port, path, method: "GET" }, (res) => {
+          res.resume();
+          done(res.statusCode ?? 0);
+        })
+          .on("error", fail)
+          .end();
+      });
+      assert.ok(status === 400 || status === 404, `${path} answered ${status}`);
+    }
+    assert.equal((await fetch(`${base}/`)).status, 200);
+  });
+
   test("nothing outside the public folder can be read", async () => {
     for (const path of ["/../giveswipe-secret.txt", "/%2e%2e/giveswipe-secret.txt", "/app/%2e%2e/%2e%2e/giveswipe-secret.txt", "/app/..%2f..%2fgiveswipe-secret.txt"]) {
       const res = await fetch(base + path);
@@ -318,7 +340,8 @@ describe("demo mode on a real mint", { skip: mintUp ? false : `no mint at ${MINT
     const payout = settled.body.payouts[0];
     assert.equal(payout.status, "sent", JSON.stringify(payout));
     assert.equal(payout.cents, 25);
-    assert.equal(payout.sats, 250);
+    // 25 cents is 250 sats here. 4 of them stay in the pool to pay the mint's fees.
+    assert.equal(payout.sats, 246);
     assert.equal(payout.lightningAddress, "give@riverbend-rescue.test");
 
     const me = (await call("GET", "/api/me", undefined, token)).body;
@@ -328,6 +351,8 @@ describe("demo mode on a real mint", { skip: mintUp ? false : `no mint at ${MINT
     const stats = (await call("GET", "/api/admin/stats", undefined, ADMIN)).body;
     assert.equal(stats.ledger.balanced, true);
     assert.equal(stats.pool.pendingSats, 0);
-    assert.equal(stats.pool.unspentSats, topup.body.sats - 250 - payout.feeSats, "pool = what came in, less the payout and its fee");
+    assert.equal(stats.pool.unspentSats, topup.body.sats - 246 - payout.feeSats, "pool = what came in, less the payout and its fee");
+    assert.ok(payout.feeSats <= 4, `the fee (${payout.feeSats} sats) fits in what was kept back`);
+    assert.equal(stats.pool.shortSats, 0, "the pool covers every balance and unpaid donation");
   });
 });

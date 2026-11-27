@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS cashu_mint_quotes (
 // Columns added after the first release. SQLite has no ADD COLUMN IF NOT EXISTS.
 const ADDED_COLUMNS: [table: string, column: string, ddl: string][] = [
   ["topups", "method", "TEXT NOT NULL DEFAULT 'lightning'"],
+  ["topups", "checked_at", "INTEGER"],
   ["charities", "domain", "TEXT"],
   ["charities", "domain_token", "TEXT"],
   ["charities", "domain_verified_at", "INTEGER"],

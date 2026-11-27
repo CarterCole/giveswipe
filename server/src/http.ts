@@ -1,5 +1,6 @@
 // A deliberately small HTTP layer so the service has no dependencies.
 import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream";
 import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
@@ -162,7 +163,14 @@ const cacheFor = (rel: string) =>
 
 export function makeHandler(router: Router, publicDir: string, pages: Record<string, string>) {
   return async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? "/", "http://local");
+    // Node accepts request targets the URL parser refuses ("//", "/\\[").
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://local");
+    } catch {
+      res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("bad request");
+      return;
+    }
     const method = req.method ?? "GET";
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -245,9 +253,8 @@ export function makeHandler(router: Router, publicDir: string, pages: Record<str
       res.end();
       return;
     }
-    createReadStream(full, { start, end })
-      .on("error", () => res.destroy())
-      .pipe(res);
+    // pipeline() closes the file when the client goes away mid-download; pipe() would not.
+    pipeline(createReadStream(full, { start, end }), res, () => {});
   };
 }
 

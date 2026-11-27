@@ -50,6 +50,10 @@ const RESTORE_BATCH = 100;
 const QUOTE_CHECK_STEP_MS = 1000;
 const QUOTE_CHECK_MAX_MS = 6000;
 const QUOTE_CHECKS_PER_MINUTE = 24;
+// Of those, this many are kept for the server's own sweep of open top-ups
+// (Ledger.sweepTopups), which takes them in turn. However hard one client
+// polls, it can't use these, so everyone else's top-up still gets looked at.
+const QUOTE_CHECKS_FOR_SWEEP = 8;
 
 export class CashuRail implements Rail {
   name = "cashu";
@@ -203,12 +207,12 @@ export class CashuRail implements Rail {
   }
 
   /** True once the quote is paid, and by then the pool holds the proofs for it. */
-  isInvoicePaid(quote: string): Promise<boolean> {
+  isInvoicePaid(quote: string, background = false): Promise<boolean> {
     if (this.db.prepare(`SELECT 1 FROM cashu_mint_quotes WHERE quote = ?`).get(quote)) return Promise.resolve(true);
     // The app polls; overlapping polls must not mint the same quote twice.
     let p = this.minting.get(quote);
     if (!p) {
-      if (!this.mayAskAbout(quote)) return Promise.resolve(false);
+      if (!this.mayAskAbout(quote, Date.now(), background)) return Promise.resolve(false);
       p = this.mintQuote(quote).finally(() => this.minting.delete(quote));
       this.minting.set(quote, p);
     }
@@ -216,11 +220,12 @@ export class CashuRail implements Rail {
   }
 
   /** Whether the mint may be asked about this quote now (see QUOTE_CHECKS_PER_MINUTE above). */
-  mayAskAbout(quote: string, t = Date.now()): boolean {
+  mayAskAbout(quote: string, t = Date.now(), background = false): boolean {
     const last = this.quoteAsked.get(quote);
     if (last && t - last.at < Math.min(QUOTE_CHECK_STEP_MS * (last.times + 1), QUOTE_CHECK_MAX_MS)) return false;
     this.quoteAsks = this.quoteAsks.filter((at) => t - at < 60_000);
-    if (this.quoteAsks.length >= QUOTE_CHECKS_PER_MINUTE) return false;
+    const budget = background ? QUOTE_CHECKS_PER_MINUTE : QUOTE_CHECKS_PER_MINUTE - QUOTE_CHECKS_FOR_SWEEP;
+    if (this.quoteAsks.length >= budget) return false;
     this.quoteAsks.push(t);
     this.quoteAsked.set(quote, { at: t, times: (last?.times ?? 0) + 1 });
     if (this.quoteAsked.size > 5000) {

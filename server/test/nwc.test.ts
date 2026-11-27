@@ -252,8 +252,9 @@ describe("NWC rail", () => {
     const { payouts } = await ledger.settle();
     assert.equal(payouts.length, 1);
     assert.equal(payouts[0].status, "sent");
-    assert.equal(payouts[0].sats, 1100);
-    assert.equal(wallet.paid[0].msat, 1_100_000);
+    // 1,100 sats of donations; 1.5% (17 sats) stays behind to pay the fees.
+    assert.equal(payouts[0].sats, 1083);
+    assert.equal(wallet.paid[0].msat, 1_083_000);
     assert.equal(ledger.reconcile().balanced, true);
   });
 });

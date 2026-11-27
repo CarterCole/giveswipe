@@ -85,6 +85,7 @@ async function refresh() {
   const alerts = [];
   if (!L.balanced) alerts.push(el("div", { class: "notice bad" }, "Ledger does not balance: top-ups ≠ balances + donations. Investigate before the next payout."));
   if (stats.pool?.error) alerts.push(el("div", { class: "notice bad" }, `Could not reach the Cashu mint: ${stats.pool.error}`));
+  if (stats.pool?.shortSats > 0) alerts.push(el("div", { class: "notice bad" }, `The ecash pool holds ${(stats.pool.unspentSats + stats.pool.pendingSats).toLocaleString()} sats, but donor balances and unpaid donations come to ${stats.pool.owedSats.toLocaleString()} sats at today's price. It is ${stats.pool.shortSats.toLocaleString()} sats short.`));
   if (stats.pool?.pendingSats) alerts.push(el("div", { class: "notice warn" }, `${stats.pool.pendingSats} sats of ecash are still pending in a melt. The mint has not said how it ended.`));
   if (L.unknownPayouts) alerts.push(el("div", { class: "notice warn" }, `${L.unknownPayouts} payout(s) have an unknown outcome. Check the pool wallet, then mark each one sent or failed under Payouts.`));
   $("alerts").replaceChildren(...alerts);
@@ -195,7 +196,7 @@ async function renderPayouts() {
       await refresh();
     };
     const fix =
-      p.status === "unknown" || p.status === "sending"
+      p.status === "unknown"
         ? el("div", { class: "actions" },
             el("button", { class: "btn ok small", type: "button", onclick: resolve("sent") }, "It was paid"),
             el("button", { class: "btn bad small", type: "button", onclick: resolve("failed") }, "It failed"))

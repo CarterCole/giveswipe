@@ -162,6 +162,25 @@ describe("micro-donations", () => {
     assert.equal((await call("GET", "/api/me", undefined, token)).body.balanceCents, 500);
   });
 
+  test("a paid top-up is credited by the server's own sweep, even if the app never asks again", async () => {
+    const donor = (await call("POST", "/api/users")).body.token;
+    const t = await call("POST", "/api/topups", { cents: 200 }, donor);
+    await call("POST", `/api/dev/topups/${t.body.id}/pay`);
+    // The donor paid and closed the app: nobody polls GET /api/topups/:id.
+    let credited = false;
+    for (let i = 0; i < 20 && !credited; i++) credited = (await app.ledger.sweepTopups())?.credited === true && true;
+    assert.equal((await call("GET", "/api/me", undefined, donor)).body.balanceCents, 200);
+    assert.equal(await app.ledger.sweepTopups().then((r) => r?.id === t.body.id), false, "a paid top-up is not looked at again");
+  });
+
+  test("a donor can't keep more than three unpaid invoices open", async () => {
+    const donor = (await call("POST", "/api/users")).body.token;
+    for (let i = 0; i < 3; i++) assert.equal((await call("POST", "/api/topups", { cents: 100 }, donor)).status, 200);
+    const fourth = await call("POST", "/api/topups", { cents: 100 }, donor);
+    assert.equal(fourth.status, 429);
+    assert.match(fourth.body.error, /invoices open/);
+  });
+
   test("enforces the 5c ceiling per swipe", async () => {
     const r = await call("POST", "/api/donations", { donations: [swipe(6), swipe(0), swipe(2.5)] }, token);
     assert.deepEqual(
@@ -211,8 +230,10 @@ describe("micro-donations", () => {
     assert.equal(p.status, "sent");
     assert.equal(p.cents, 299);
     assert.equal(p.donationCount, 61);
-    assert.equal(p.sats, 2990);
+    // 299 cents is 2,990 sats at $100k. 1.5% of it (45 sats) stays in the pool to pay the fees.
+    assert.equal(p.sats, 2945);
     assert.equal(rail.payments.length, 1);
+    assert.equal(rail.payments[0].sats, 2945);
     assert.equal(rail.payments[0].address, "donate1@good.example");
 
     const after = (await call("GET", "/api/admin/stats", undefined, ADMIN)).body.ledger;
@@ -277,6 +298,55 @@ describe("payout failures", () => {
     assert.equal(stats.balanced, true);
   });
 
+  test("a payout still in flight can't be resolved by hand, so it is never paid twice", async () => {
+    await call("POST", "/api/donations", { donations: swipes(20) }, token);
+    const real = rail.payLightningAddress.bind(rail);
+    let finish!: () => void;
+    const held = new Promise<void>((r) => (finish = r));
+    rail.payLightningAddress = async (...args: Parameters<typeof real>) => {
+      await held;
+      return real(...args);
+    };
+    const paymentsBefore = rail.payments.length;
+    const settling = call("POST", "/api/admin/settle", {}, ADMIN);
+    let sending: any;
+    for (let i = 0; i < 100 && !sending; i++) {
+      sending = (await call("GET", "/api/admin/payouts", undefined, ADMIN)).body.payouts.find((p: any) => p.status === "sending");
+      if (!sending) await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.ok(sending, "the payout shows as sending while the rail is paying");
+    const tooSoon = await call("POST", `/api/admin/payouts/${sending.id}/resolve`, { outcome: "failed" }, ADMIN);
+    assert.equal(tooSoon.status, 409);
+    assert.equal((await call("GET", "/api/admin/stats", undefined, ADMIN)).body.ledger.unknownPayouts, 0, "in flight is not unknown");
+    finish();
+    const s = await settling;
+    rail.payLightningAddress = real;
+    assert.equal(s.body.payouts[0].status, "sent");
+    assert.equal(rail.payments.length, paymentsBefore + 1);
+    const again = await call("POST", "/api/admin/settle", {}, ADMIN);
+    assert.equal(again.body.payouts.length, 0, "nothing is left to pay a second time");
+  });
+
+  test("a payout that keeps failing the same way keeps one row, not one per run", async () => {
+    const other = (await call("POST", "/api/users")).body.token;
+    const t = await call("POST", "/api/topups", { cents: 500 }, other);
+    await call("POST", `/api/dev/topups/${t.body.id}/pay`);
+    await call("GET", `/api/topups/${t.body.id}`, undefined, other);
+    const give = Array.from({ length: 20 }, (_, i) => ({ id: `stuck-${i}-${Date.now()}`, charityId, cents: 5 }));
+    await call("POST", "/api/donations", { donations: give }, other);
+    const failedRows = async () =>
+      (await call("GET", "/api/admin/payouts", undefined, ADMIN)).body.payouts.filter((p: any) => p.status === "failed" && p.error === "route not found");
+    const before = (await failedRows()).length;
+    for (let run = 0; run < 3; run++) {
+      rail.failNext = "definite";
+      const s = await call("POST", "/api/admin/settle", {}, ADMIN);
+      assert.equal(s.body.payouts[0].status, "failed");
+    }
+    assert.equal((await failedRows()).length, before + 1, "three failed runs, one row");
+    const s = await call("POST", "/api/admin/settle", {}, ADMIN);
+    assert.equal(s.body.payouts[0].status, "sent", "and the donations were still there to pay");
+  });
+
   test("suspended charity stops receiving swipes", async () => {
     await call("POST", `/api/admin/charities/${charityId}/review`, { decision: "suspend" }, ADMIN);
     const r = await call("POST", "/api/donations", { donations: swipes(1) }, token);
@@ -334,6 +404,27 @@ describe("domain verification", () => {
     assert.equal(r.body.check.method, "file");
   });
 
+  test("only the home page counts for the meta tag, whatever path the applicant gave", async () => {
+    // A page on someone else's domain that serves the applicant's own text (a wiki's
+    // raw view, an upload, a paste) must not verify that domain.
+    const a = await apply(29, { website: "https://charity29.example.org/w/index.php?title=User:Mallory&action=raw" });
+    web.set("https://charity29.example.org/w/index.php?title=User:Mallory&action=raw", {
+      body: `<meta name="giveswipe-verification" content="${a.verification.token}">`,
+    });
+    assert.equal(a.verification.meta.page, "https://charity29.example.org/");
+    const r = await check(a);
+    assert.equal(r.body.check.verified, false);
+    assert.equal(r.body.check.attempts.at(-1).where, "https://charity29.example.org/");
+  });
+
+  test("a page of unclosed meta tags is scanned in a blink, not in seconds", () => {
+    const hostile = "<meta ".repeat(85_000); // about 512 KB with no closing bracket anywhere
+    const t0 = performance.now();
+    assert.deepEqual(metaTokens(hostile), []);
+    assert.ok(performance.now() - t0 < 500, "the scan must stay linear");
+    assert.deepEqual(metaTokens(`<meta name="giveswipe-verification" content="abc"><meta content=def name=giveswipe-verification>`), ["abc", "def"]);
+  });
+
   test("meta tag on the home page passes, following a redirect to www", async () => {
     const a = await apply(24);
     web.set("https://charity24.example.org/", { location: "https://www.charity24.example.org/" });
@@ -350,7 +441,7 @@ describe("domain verification", () => {
     web.set("https://charity25.example.org/", { location: "http://charity25.example.org/" });
     const r = await check(a);
     assert.equal(r.body.check.verified, false);
-    assert.match(r.body.check.attempts[2].result, /another domain/);
+    assert.match(r.body.check.attempts[2].result, /another host/);
     assert.match(r.body.check.attempts[3].result, /off https/);
 
     const b = await apply(26);
@@ -396,7 +487,7 @@ describe("ecash on a rail without a mint", () => {
 
 describe("lightning address resolver", () => {
   const fakeFetch = (body: unknown, ok = true) =>
-    (async () => ({ ok, status: ok ? 200 : 404, json: async () => body })) as unknown as typeof fetch;
+    (async () => new Response(JSON.stringify(body), { status: ok ? 200 : 404 })) as unknown as typeof fetch;
 
   test("accepts a valid LNURL-pay response", async () => {
     const r = makeResolver(
@@ -413,6 +504,27 @@ describe("lightning address resolver", () => {
     await assert.rejects(r("not-an-address"));
     await assert.rejects(r("a@wallet.example"));
     await assert.rejects(makeResolver(fakeFetch({}, false))("a@wallet.example"));
+  });
+
+  test("a wallet that reports an absurd maximum is read as having no limit", async () => {
+    // 21M BTC in msat is beyond what a JS number, or SQLite's reader, holds exactly.
+    const r = makeResolver(
+      (async () =>
+        new Response(`{"tag":"payRequest","callback":"https://w.example/cb","minSendable":1000,"maxSendable":2100000000000000000}`)) as typeof fetch,
+    );
+    const out = await r("a@wallet.example");
+    assert.equal(out.maxSendableMsat, Number.MAX_SAFE_INTEGER);
+    assert.equal(Number.isSafeInteger(out.maxSendableMsat), true);
+  });
+
+  test("an endless answer is cut off instead of filling memory", async () => {
+    const endless = new ReadableStream<Uint8Array>({
+      pull(c) {
+        c.enqueue(new Uint8Array(64 * 1024).fill(32));
+      },
+    });
+    const r = makeResolver((async () => new Response(endless)) as typeof fetch);
+    await assert.rejects(r("a@wallet.example"), /could not reach/);
   });
 
   test("a wallet can't point its callback at an internal host", async () => {
