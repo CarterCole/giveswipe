@@ -27,6 +27,7 @@ services:
       # Some proxies pass on only their own address (a CDN's edge, a tunnel), so
       # many visitors look like one. Leave them room to sign up.
       SIGNUP_LIMIT_PER_HOUR: ${SIGNUP_LIMIT_PER_HOUR:-600}
+      APPLY_LIMIT_PER_HOUR: ${APPLY_LIMIT_PER_HOUR:-40}
     ports:
       # Loopback only: the reverse proxy is the only way in.
       - "127.0.0.1:${GIVESWIPE_PORT:-8797}:8787"
@@ -36,6 +37,9 @@ services:
     # Node as PID 1 ignores SIGTERM; with an init process the container stops at once.
     init: true
     restart: unless-stopped
+    # If a request ever makes the process balloon, restart this container
+    # instead of squeezing the host.
+    mem_limit: 512m
     logging:
       driver: json-file
       options:
