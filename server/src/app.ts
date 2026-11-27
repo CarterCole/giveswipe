@@ -43,7 +43,7 @@ export function buildApp(opts: {
   const r = new Router();
 
   const applyLimit = rateLimit(config.applyLimitPerHour, 60 * 60 * 1000);
-  const signupLimit = rateLimit(20, 60 * 60 * 1000);
+  const signupLimit = rateLimit(config.signupLimitPerHour, 60 * 60 * 1000);
   const verifyLimit = rateLimit(30, 60 * 60 * 1000);
   const ecashLimit = rateLimit(30, 60 * 60 * 1000);
   const adminKey = Buffer.from(config.adminToken);

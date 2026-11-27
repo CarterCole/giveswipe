@@ -18,6 +18,11 @@ export type Config = {
   settleIntervalMs: number;
   /** Charity applications allowed per IP per hour. */
   applyLimitPerHour: number;
+  /**
+   * New anonymous donor accounts allowed per IP per hour. Raise it where many
+   * visitors share an address, e.g. behind a proxy that only passes on its own.
+   */
+  signupLimitPerHour: number;
   rail: RailName;
   /** The Cashu mint that holds the pool's ecash (cashu rail). */
   cashuMintUrl: string;
@@ -64,6 +69,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxTopupCents: int(env.MAX_TOPUP_CENTS, 5000),
     settleIntervalMs: int(env.SETTLE_INTERVAL_MS, 10 * 60 * 1000),
     applyLimitPerHour: int(env.APPLY_LIMIT_PER_HOUR, 5),
+    signupLimitPerHour: int(env.SIGNUP_LIMIT_PER_HOUR, 20),
     rail,
     cashuMintUrl: (env.CASHU_MINT_URL ?? "").trim(),
     nwcUrl: env.NWC_URL ?? "",

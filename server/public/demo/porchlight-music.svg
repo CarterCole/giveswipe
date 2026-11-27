@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 960" width="720" height="960">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a2254"/>
+      <stop offset=".56" stop-color="#8c3f68"/>
+      <stop offset="1" stop-color="#8c3f68"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a2148"/>
+      <stop offset="1" stop-color="#1f1230"/>
+    </linearGradient>
+    <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd56b" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#ffd56b" stop-opacity=".06"/>
+    </linearGradient>
+    <radialGradient id="glowA">
+      <stop offset="0" stop-color="#b4527a" stop-opacity="0.55"/>
+      <stop offset=".45" stop-color="#b4527a" stop-opacity="0.303"/>
+      <stop offset="1" stop-color="#b4527a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowP">
+      <stop offset="0" stop-color="#ffd56b" stop-opacity="0.34"/>
+      <stop offset=".45" stop-color="#ffd56b" stop-opacity="0.187"/>
+      <stop offset="1" stop-color="#ffd56b" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur20" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="20"/></filter>
+    <filter id="blur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+    <g id="note">
+      <rect x="12.5" y="-80" width="6.5" height="80" rx="3"/>
+      <path d="M19,-80 C22,-58 48,-54 43,-26 C38,-42 27,-48 19,-52 Z"/>
+      <ellipse cx="0" cy="0" rx="17" ry="12.5" transform="rotate(-22)"/>
+    </g>
+    <g id="notes2">
+      <rect x="12.5" y="-78" width="6.5" height="78" rx="3"/>
+      <rect x="70.5" y="-90" width="6.5" height="78" rx="3"/>
+      <path d="M12.5,-80 L77,-93 V-76 L12.5,-63 Z"/>
+      <ellipse cx="0" cy="0" rx="17" ry="12.5" transform="rotate(-22)"/>
+      <ellipse cx="58" cy="-12" rx="17" ry="12.5" transform="rotate(-22 58 -12)"/>
+    </g>
+  </defs>
+
+  <!-- dusk sky seen from the porch -->
+  <rect width="720" height="960" fill="url(#bg)"/>
+  <circle cx="640" cy="360" r="280" fill="url(#glowA)"/>
+
+  <g fill="#ffe9c9">
+    <circle cx="452" cy="74" r="2.6" opacity="0.8"/>
+    <circle cx="540" cy="120" r="2.2" opacity="0.7"/>
+    <circle cx="664" cy="86" r="2.8" opacity="0.8"/>
+    <circle cx="618" cy="226" r="2.2" opacity="0.6"/>
+    <circle cx="56" cy="96" r="2.6" opacity="0.7"/>
+    <circle cx="70" cy="196" r="2.2" opacity="0.6"/>
+    <circle cx="692" cy="318" r="2.2" opacity="0.6"/>
+  </g>
+  <!-- yard beyond the railing -->
+  <path d="M0,474 C170,446 400,486 720,452 V530 H0 Z" fill="#3b2052" opacity=".45"/>
+  <g fill="#2e1a44" opacity=".6">
+    <rect x="0" y="398" width="720" height="14" rx="4"/>
+    <rect x="0" y="506" width="720" height="10"/>
+    <rect x="14" y="412" width="12" height="94"/>
+    <rect x="58" y="412" width="12" height="94"/>
+    <rect x="102" y="412" width="12" height="94"/>
+    <rect x="146" y="412" width="12" height="94"/>
+    <rect x="190" y="412" width="12" height="94"/>
+    <rect x="234" y="412" width="12" height="94"/>
+    <rect x="278" y="412" width="12" height="94"/>
+    <rect x="322" y="412" width="12" height="94"/>
+    <rect x="366" y="412" width="12" height="94"/>
+    <rect x="410" y="412" width="12" height="94"/>
+    <rect x="454" y="412" width="12" height="94"/>
+    <rect x="498" y="412" width="12" height="94"/>
+    <rect x="542" y="412" width="12" height="94"/>
+    <rect x="586" y="412" width="12" height="94"/>
+    <rect x="630" y="412" width="12" height="94"/>
+    <rect x="674" y="412" width="12" height="94"/>
+    <rect x="718" y="412" width="12" height="94"/>
+  </g>
+
+  <!-- floorboards -->
+  <rect x="0" y="528" width="720" height="432" fill="url(#floor)"/>
+  <rect x="0" y="528" width="720" height="5" fill="#5c3a72"/>
+  <g stroke="#ffffff" stroke-width="3" opacity=".06">
+    <path d="M0,596 H720 M0,684 H720 M0,796 H720"/>
+  </g>
+
+  <!-- porch roof and lamp light -->
+  <rect x="0" y="0" width="720" height="38" fill="#26153a"/>
+  <path d="M184,130 H296 L600,530 H-120 Z" fill="url(#cone)"/>
+  <ellipse cx="240" cy="590" rx="400" ry="64" fill="url(#glowP)"/>
+  <circle cx="240" cy="140" r="90" fill="#ffd56b" opacity=".5" filter="url(#blur20)"/>
+  <path d="M240,38 V84" stroke="#26153a" stroke-width="5"/>
+  <circle cx="240" cy="136" r="17" fill="#fff0bd"/>
+  <path d="M208,82 H272 L296,130 H184 Z" fill="#e2553d" stroke="#e2553d" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M240,82 H272 L296,130 H240 Z" fill="#b8402b" opacity=".5"/>
+
+  <!-- notes -->
+  <use href="#notes2" transform="translate(520 318) rotate(-6) scale(1.1)" fill="#fff3d6"/>
+  <use href="#note" transform="translate(572 182) rotate(10) scale(.9)" fill="#f4b84a"/>
+  <use href="#note" transform="translate(126 352) rotate(-10)" fill="#fff3d6"/>
+  <use href="#note" transform="translate(108 236) rotate(8) scale(.7)" fill="#f4b84a"/>
+
+  <!-- guitar -->
+  <ellipse cx="322" cy="529" rx="110" ry="10" fill="#0f0718" opacity=".55" filter="url(#blur8)"/>
+  <g transform="translate(348 418) rotate(16) scale(.82)">
+    <rect x="-17" y="-332" width="34" height="210" rx="6" fill="#c27f3d"/>
+    <path d="M-21,-328 L-25,-394 C-25,-404 -17,-410 -7,-410 H7 C17,-410 25,-404 25,-394 L21,-328 Z" fill="#c27f3d"/>
+    <g fill="#fbe9c6">
+      <circle cx="-34" cy="-346" r="7"/>
+      <circle cx="-35" cy="-368" r="7"/>
+      <circle cx="-36" cy="-390" r="7"/>
+      <circle cx="34" cy="-346" r="7"/>
+      <circle cx="35" cy="-368" r="7"/>
+      <circle cx="36" cy="-390" r="7"/>
+    </g>
+    <path d="M0,-136 C40,-136 66,-106 66,-72 C66,-48 54,-34 54,-14 C54,2 90,6 90,44 C90,96 48,130 0,130 C-48,130 -90,96 -90,44 C-90,6 -54,2 -54,-14 C-54,-34 -66,-48 -66,-72 C-66,-106 -40,-136 0,-136 Z" fill="#f0a63a" stroke="#b5652a" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M0,-132 C38,-132 62,-104 62,-72 C62,-48 50,-34 50,-14 C50,4 86,8 86,44 C86,94 46,126 0,126 Z" fill="#d98a2b" opacity=".45"/>
+    <circle cx="0" cy="-18" r="36" fill="none" stroke="#fbe9c6" stroke-width="4"/>
+    <circle cx="0" cy="-18" r="27" fill="#2c1a3d"/>
+    <rect x="-13" y="-330" width="26" height="290" rx="3" fill="#4a2630"/>
+    <g stroke="#fbe9c6" stroke-width="2.5" opacity=".7">
+      <path d="M-13,-300 H13 M-13,-272 H13 M-13,-242 H13 M-13,-210 H13 M-13,-176 H13 M-13,-140 H13 M-13,-102 H13 M-13,-66 H13"/>
+    </g>
+    <rect x="-15" y="-335" width="30" height="7" rx="2" fill="#fbe9c6"/>
+    <rect x="-38" y="60" width="76" height="14" rx="5" fill="#4a2630"/>
+    <g stroke="#fff3d6" stroke-width="1.7" opacity=".85">
+      <path d="M-9,-330 V66 M-3,-330 V66 M3,-330 V66 M9,-330 V66"/>
+    </g>
+  </g>
+</svg>

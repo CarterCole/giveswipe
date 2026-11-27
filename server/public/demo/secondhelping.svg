@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 960" width="720" height="960">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8b29a"/>
+      <stop offset="1" stop-color="#e2644d"/>
+    </linearGradient>
+    <linearGradient id="table" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9503a"/>
+      <stop offset="1" stop-color="#a53d2b"/>
+    </linearGradient>
+    <clipPath id="bowl">
+      <path d="M160,335 A200,40 0 0 0 560,335 C556,440 470,512 360,512 C250,512 164,440 160,335 Z"/>
+    </clipPath>
+    <radialGradient id="glowA">
+      <stop offset="0" stop-color="#fde0cf" stop-opacity="0.75"/>
+      <stop offset=".45" stop-color="#fde0cf" stop-opacity="0.413"/>
+      <stop offset="1" stop-color="#fde0cf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB">
+      <stop offset="0" stop-color="#d6503a" stop-opacity="0.6"/>
+      <stop offset=".45" stop-color="#d6503a" stop-opacity="0.33"/>
+      <stop offset="1" stop-color="#d6503a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>
+
+  <!-- wall -->
+  <rect width="720" height="960" fill="url(#bg)"/>
+  <circle cx="110" cy="90" r="280" fill="url(#glowA)"/>
+  <circle cx="660" cy="400" r="250" fill="url(#glowB)"/>
+  <circle cx="360" cy="306" r="240" fill="#d14a35" opacity=".34"/>
+
+  <!-- table and place mat -->
+  <rect x="0" y="486" width="720" height="474" fill="url(#table)"/>
+  <rect x="0" y="486" width="720" height="6" fill="#dc6048" opacity=".8"/>
+  <g fill="#fbf8f3" opacity=".035">
+    <rect x="30" y="486" width="60" height="474"/>
+    <rect x="150" y="486" width="60" height="474"/>
+    <rect x="270" y="486" width="60" height="474"/>
+    <rect x="390" y="486" width="60" height="474"/>
+    <rect x="510" y="486" width="60" height="474"/>
+    <rect x="630" y="486" width="60" height="474"/>
+    <rect x="0" y="640" width="720" height="60"/>
+    <rect x="0" y="760" width="720" height="60"/>
+    <rect x="0" y="880" width="720" height="60"/>
+  </g>
+  <ellipse cx="360" cy="554" rx="318" ry="52" fill="#fbf8f3" opacity=".2"/>
+  <ellipse cx="360" cy="554" rx="290" ry="42" fill="none" stroke="#fbf8f3" stroke-width="3" opacity=".25"/>
+  <ellipse cx="360" cy="536" rx="212" ry="18" fill="#5e170c" opacity=".42" filter="url(#blur8)"/>
+
+  <!-- steam -->
+  <g fill="none" stroke="#fffaf0" stroke-width="17" stroke-linecap="round" opacity=".82">
+    <path d="M250,288 C218,246 284,222 252,180 C230,150 268,128 256,102"/>
+    <path d="M336,282 C300,236 370,208 336,162 C310,126 354,100 340,70"/>
+    <path d="M412,286 C386,252 436,230 412,198"/>
+  </g>
+
+  <!-- bowl -->
+  <path d="M298,506 H422 L410,531 H310 Z" fill="#e3d4ba"/>
+  <ellipse cx="360" cy="335" rx="200" ry="40" fill="#e6d8be" stroke="#fffaf0" stroke-width="9"/>
+  <ellipse cx="360" cy="341" rx="184" ry="30" fill="#f2a93b"/>
+  <ellipse cx="322" cy="337" rx="120" ry="15" fill="#f8c665" opacity=".7"/>
+  <circle cx="286" cy="340" r="11" fill="#e2553d"/>
+  <circle cx="372" cy="356" r="10" fill="#e2553d"/>
+  <ellipse cx="330" cy="352" rx="9" ry="5" fill="#2f8f8a" transform="rotate(-20 330 352)"/>
+  <ellipse cx="238" cy="344" rx="9" ry="5" fill="#2f8f8a" transform="rotate(25 238 344)"/>
+  <ellipse cx="398" cy="328" rx="8" ry="4.5" fill="#2f8f8a" transform="rotate(15 398 328)"/>
+  <ellipse cx="500" cy="350" rx="8" ry="4.5" fill="#2f8f8a" transform="rotate(-30 500 350)"/>
+
+  <!-- ladle resting in the soup -->
+  <ellipse cx="448" cy="338" rx="54" ry="17" fill="#2b2f5e" transform="rotate(-8 448 338)"/>
+  <ellipse cx="448" cy="340" rx="43" ry="10.5" fill="#e0932a" transform="rotate(-8 448 340)"/>
+  <path d="M486,328 L588,132 C598,112 626,122 616,148" fill="none" stroke="#2b2f5e" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- bowl front -->
+  <path d="M160,335 A200,40 0 0 0 560,335 C556,440 470,512 360,512 C250,512 164,440 160,335 Z" fill="#fdf3e3"/>
+  <g clip-path="url(#bowl)">
+    <ellipse cx="548" cy="440" rx="130" ry="150" fill="#2b2540" opacity=".08"/>
+    <path d="M150,378 C240,442 480,442 570,378" fill="none" stroke="#2f8f8a" stroke-width="16"/>
+    <path d="M160,406 C250,466 470,466 560,406" fill="none" stroke="#f2a93b" stroke-width="6"/>
+  </g>
+  <path d="M160,335 A200,40 0 0 0 560,335" fill="none" stroke="#fffaf0" stroke-width="9"/>
+</svg>

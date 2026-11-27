@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 960" width="720" height="960">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#465385"/>
+      <stop offset=".26" stop-color="#857ba6"/>
+      <stop offset=".44" stop-color="#e6a690"/>
+      <stop offset=".56" stop-color="#f9c88f"/>
+      <stop offset="1" stop-color="#f9c88f"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d58c58"/>
+      <stop offset="1" stop-color="#9a5436"/>
+    </linearGradient>
+    <radialGradient id="glowA">
+      <stop offset="0" stop-color="#ffdca0" stop-opacity="0.95"/>
+      <stop offset=".45" stop-color="#ffdca0" stop-opacity="0.522"/>
+      <stop offset="1" stop-color="#ffdca0" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur14" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="blur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>
+
+  <!-- sky clearing to a warm horizon -->
+  <rect width="720" height="960" fill="url(#bg)"/>
+  <circle cx="104" cy="432" r="300" fill="url(#glowA)"/>
+  <circle cx="104" cy="432" r="62" fill="#ffe9b4"/>
+
+  <!-- the storm moving off -->
+  <g fill="#343e6b">
+    <rect x="430" y="96" width="340" height="66" rx="33"/>
+    <circle cx="500" cy="98" r="58"/>
+    <circle cx="590" cy="72" r="82"/>
+    <circle cx="690" cy="96" r="62"/>
+  </g>
+  <g fill="#6e77a6" opacity=".85">
+    <rect x="-40" y="86" width="200" height="46" rx="23"/>
+    <circle cx="28" cy="86" r="40"/>
+    <circle cx="92" cy="72" r="50"/>
+  </g>
+  <g stroke="#d5dbf2" stroke-width="5" stroke-linecap="round" opacity=".5">
+    <path d="M506,184 l-12,38"/>
+    <path d="M556,190 l-14,46"/>
+    <path d="M606,184 l-12,38"/>
+    <path d="M654,190 l-14,46"/>
+    <path d="M700,182 l-10,32"/>
+  </g>
+
+  <!-- ground and puddles -->
+  <path d="M0,522 C180,506 520,510 720,526 V960 H0 Z" fill="url(#ground)"/>
+  <g fill="#4f5b8c" opacity=".42">
+    <ellipse cx="170" cy="648" rx="112" ry="19"/>
+    <ellipse cx="536" cy="742" rx="142" ry="24"/>
+    <ellipse cx="232" cy="872" rx="164" ry="26"/>
+  </g>
+  <g fill="none" stroke="#d5dbf2" stroke-width="4" stroke-linecap="round" opacity=".4">
+    <path d="M112,644 H190"/>
+    <path d="M470,738 H580"/>
+    <path d="M150,868 H270"/>
+  </g>
+  <ellipse cx="380" cy="527" rx="290" ry="14" fill="#5e2c18" opacity=".4" filter="url(#blur8)"/>
+
+  <!-- guy lines -->
+  <g stroke="#fdf3e3" stroke-width="3" stroke-linecap="round" opacity=".75">
+    <path d="M292,284 L84,530"/>
+    <path d="M522,300 L684,532"/>
+  </g>
+  <g stroke="#2b2540" stroke-width="6" stroke-linecap="round">
+    <path d="M78,518 l12,16"/>
+    <path d="M690,520 l-12,16"/>
+  </g>
+
+  <!-- tent -->
+  <path d="M292,282 L522,300 L624,522 H452 Z" fill="#e2553d" stroke="#e2553d" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M522,300 L624,522 H560 Z" fill="#b8402b" opacity=".55"/>
+  <path d="M132,522 L292,282 L452,522 Z" fill="#fdf3e3" stroke="#fdf3e3" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M132,522 L153,490 H431 L452,522 Z" fill="#e2553d" stroke="#e2553d" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M292,392 L250,522 H222 Z" fill="#e3d4ba"/>
+  <path d="M292,392 L334,522 H362 Z" fill="#e3d4ba"/>
+  <path d="M252,522 L292,392 L332,522 Z" fill="#2b2540"/>
+  <circle cx="292" cy="470" r="26" fill="#ffd15c" opacity=".45" filter="url(#blur8)"/>
+  <circle cx="292" cy="470" r="9" fill="#ffd15c"/>
+
+  <!-- supply crates -->
+  <rect x="580" y="420" width="62" height="46" rx="7" fill="#f4b84a"/>
+  <rect x="580" y="437" width="62" height="10" fill="#fdf3e3" opacity=".8"/>
+  <rect x="562" y="464" width="100" height="60" rx="8" fill="#2f8f8a"/>
+  <rect x="562" y="487" width="100" height="12" fill="#fdf3e3" opacity=".8"/>
+
+  <!-- beacon and signal arcs -->
+  <path d="M292,286 V186" stroke="#2b2540" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="292" cy="172" r="54" fill="#ffd15c" opacity=".5" filter="url(#blur14)"/>
+  <g fill="none" stroke="#fff6e0" stroke-width="10" stroke-linecap="round">
+    <path d="M248.8,156.3 A46,46 0 0 1 335.2,156.3" opacity=".95"/>
+    <path d="M216.8,144.6 A80,80 0 0 1 367.2,144.6" opacity=".7"/>
+    <path d="M184.9,133 A114,114 0 0 1 399.1,133" opacity=".45"/>
+  </g>
+  <circle cx="292" cy="172" r="18" fill="#ffd15c"/>
+  <circle cx="292" cy="172" r="18" fill="none" stroke="#fff6e0" stroke-width="4"/>
+</svg>
