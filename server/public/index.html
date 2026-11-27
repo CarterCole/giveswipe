@@ -3,38 +3,401 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GiveSwipe for Charities</title>
-  <meta name="description" content="Receive thousands of tiny donations from GiveSwipe donors, paid to your Lightning wallet.">
+  <title>GiveSwipe: swipe right to give a nickel</title>
+  <meta name="description" content="GiveSwipe is an open-source app for giving a few cents at a time. Each right swipe gives up to 5 cents to a verified charity. Cashu ecash and batched payouts keep fees from eating the gift.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="GiveSwipe: swipe right to give a nickel">
+  <meta property="og:description" content="An open-source app for giving a few cents at a time. Swipes are ledger entries on a pool of Cashu ecash, and each charity gets one batched payment.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbf8f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#15130f" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
-  <div class="wrap">
-    <header class="site">
-      <a class="logo" href="/">Give<span>Swipe</span></a>
-      <nav><a href="/apply">Apply</a><a href="/status">Check status</a></nav>
+<body class="lp">
+  <a class="lp-skip" href="#main">Skip to content</a>
+
+  <!-- Icons used on this page. Referenced with <use>, so the CSP needs nothing extra. -->
+  <svg class="lp-sprite" aria-hidden="true" focusable="false">
+    <symbol id="lp-i-heart" viewBox="0 0 24 24"><path d="M12 20.6C5.6 15.6 2.6 12.3 2.6 8.7A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 9.4 2.1c0 3.6-3 6.9-9.4 11.9Z"/></symbol>
+    <symbol id="lp-i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+    <symbol id="lp-i-bolt" viewBox="0 0 24 24"><path d="M13.6 2.5 5 13.4h5.2L8.9 21.5 18.6 10h-5.4Z"/></symbol>
+    <symbol id="lp-i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 7.4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lp-i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lp-i-out" viewBox="0 0 24 24"><path d="M8 16 17 7M9.5 7H17v7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lp-i-pause" viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></symbol>
+    <symbol id="lp-i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></symbol>
+  </svg>
+
+  <div class="lp-wrap">
+    <header class="site lp-header">
+      <a class="logo" href="/" aria-label="GiveSwipe home">
+        <svg class="lp-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15"/><path class="lp-mark-heart" d="M32 52C17 40.4 10 32.6 10 24.2a11.6 11.6 0 0 1 22-5.1 11.6 11.6 0 0 1 22 5.1C54 32.6 47 40.4 32 52Z"/><path d="M35.2 20.5 25.6 33h5.6l-2.4 10.5L38.4 31h-5.6Z"/></svg>Give<span>Swipe</span>
+      </a>
+      <nav class="lp-nav" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="/apply">For charities</a>
+        <a href="/status">Check status</a>
+        <a href="https://github.com/CarterCole/giveswipe" rel="noopener">GitHub</a>
+      </nav>
     </header>
+  </div>
 
-    <section class="hero">
-      <h1>Small gifts, many of them.</h1>
-      <p>GiveSwipe donors swipe right on causes they care about. Each swipe gives up to 5&cent;. We add up those swipes and pay your Lightning wallet in batches, so no single payment is lost to fees.</p>
-      <a class="btn" href="/apply">Apply to be listed</a>
-    </section>
+  <main id="main">
+    <!-- ================================================================ Hero -->
+    <section class="lp-wrap lp-hero" aria-labelledby="lp-title">
+      <div class="lp-hero-copy">
+        <p class="lp-kicker"><a href="#status"><span class="lp-dot" aria-hidden="true"></span>Hackathon build. Runs on a test mint.</a></p>
+        <h1 class="lp-title" id="lp-title">Swipe right <br>to give <br><em>a nickel.</em></h1>
+        <p class="lp-lede">Top up a small balance, swipe through verified charities, and each right swipe gives up to 5&cent;. Swipes are free, instant ledger entries on a pool of Cashu ecash, and each charity gets one batched payment once its total reaches $1.</p>
+        <div class="lp-cta">
+          <a class="btn lp-btn lp-btn-primary" href="/app"><svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-play"/></svg>Try the live demo</a>
+          <a class="btn lp-btn lp-btn-dark" href="#demo">Watch the demo</a>
+          <a class="btn lp-btn lp-btn-line" href="https://github.com/CarterCole/giveswipe" rel="noopener">Get the code</a>
+          <a class="btn lp-btn lp-btn-line" href="/apply">List your charity</a>
+        </div>
+        <ul class="lp-facts" aria-label="At a glance">
+          <li>Open source, MIT</li>
+          <li>Nut November 2026</li>
+          <li>Cashu <span class="lp-nb">NUT-03</span>, 04, 05, 07, 08, 09, 13</li>
+        </ul>
+      </div>
 
-    <section>
-      <h2>How it works</h2>
-      <div class="grid3">
-        <div class="card"><span class="num">1</span><h3>Apply</h3><p>Tell us about your mission and give a Lightning Address where you want to receive money. We check that the address can receive payments before your application goes in the queue.</p></div>
-        <div class="card"><span class="num">2</span><h3>Get approved</h3><p>Our team reviews each application. After approval, your card appears in the GiveSwipe app.</p></div>
-        <div class="card"><span class="num">3</span><h3>Get paid</h3><p>Swipes add up on our ledger. When your total reaches $1, we send one Lightning payment to your address.</p></div>
+      <div class="lp-hero-art">
+        <svg class="lp-coin" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+          <defs><path id="lp-coin-arc" d="M200 37a163 163 0 1 1 0 326a163 163 0 1 1 0-326"/></defs>
+          <circle class="lp-coin-face" cx="200" cy="200" r="200"/>
+          <circle class="lp-coin-ring" cx="200" cy="200" r="190"/>
+          <circle class="lp-coin-ring" cx="200" cy="200" r="148"/>
+          <text class="lp-coin-text"><textPath href="#lp-coin-arc" xlink:href="#lp-coin-arc" textLength="1018" lengthAdjust="spacing">FIVE CENTS &bull; SWIPE RIGHT &bull; FIVE CENTS &bull; SWIPE RIGHT &bull; FIVE CENTS &bull; SWIPE RIGHT &bull;</textPath></text>
+        </svg>
+
+        <input class="lp-pause-input" type="checkbox" id="lp-pause">
+
+        <!-- The phone is drawn in HTML and CSS. To use a real screenshot instead, replace
+             everything inside .lp-phone-screen with one <img>, and remove the pause
+             checkbox above and its label below. -->
+        <div class="lp-phone" role="img" aria-label="The GiveSwipe app. A card for Riverbend Animal Rescue, a made-up example charity, shows its verified domain, riverbend-rescue.test, and the line: swipe right to give 5 cents. The card is being swiped right and is stamped GIVE 5 cents. Round pass and give buttons sit under the card.">
+          <div class="lp-phone-screen">
+            <div class="lp-app-status"><span>9:41</span><span class="lp-app-island"></span><svg class="lp-app-sys" viewBox="0 0 46 12"><path d="M1 8h2v3H1zM5 6h2v5H5zM9 4h2v7H9zM13 1.5h2V11h-2z"/><rect x="22" y="1.5" width="19" height="9" rx="2.6" fill="none" stroke="currentColor" stroke-width="1"/><rect x="23.6" y="3.1" width="13" height="5.8" rx="1.3"/><path d="M42.6 4.2v3.6c.9-.3 1.4-1 1.4-1.8s-.5-1.5-1.4-1.8Z"/></svg></div>
+            <div class="lp-app-head"><span class="lp-app-logo">Give<b>Swipe</b></span><span class="lp-app-balance">$4.85</span></div>
+
+            <div class="lp-deck">
+              <div class="lp-card lp-card-c">
+                <img class="lp-card-art" src="/demo/openshelf.jpg" alt="" loading="lazy">
+                <span class="lp-stamp">GIVE 5&cent;</span>
+                <div class="lp-card-info">
+                  <span class="lp-card-cat">Education</span>
+                  <span class="lp-card-name">Open Shelf Book Van</span>
+                  <span class="lp-card-domain"><svg><use href="#lp-i-check"/></svg>openshelf.test</span>
+                  <span class="lp-card-mission">Free books and reading tutors for kids in towns that don&rsquo;t have a public library.</span>
+                  <span class="lp-card-hint">Swipe right to give 5&cent;</span>
+                </div>
+              </div>
+              <div class="lp-card lp-card-b">
+                <img class="lp-card-art" src="/demo/secondhelping.jpg" alt="" loading="lazy">
+                <span class="lp-stamp">GIVE 5&cent;</span>
+                <div class="lp-card-info">
+                  <span class="lp-card-cat">Hunger</span>
+                  <span class="lp-card-name">Second Helping Kitchen</span>
+                  <span class="lp-card-domain"><svg><use href="#lp-i-check"/></svg>secondhelping.test</span>
+                  <span class="lp-card-mission">A hot meal every night, cooked from food that grocery stores were about to throw away.</span>
+                  <span class="lp-card-hint">Swipe right to give 5&cent;</span>
+                </div>
+              </div>
+              <div class="lp-card lp-card-a">
+                <img class="lp-card-art" src="/demo/riverbend-rescue.jpg" alt="">
+                <span class="lp-stamp">GIVE 5&cent;</span>
+                <div class="lp-card-info">
+                  <span class="lp-card-cat">Animals</span>
+                  <span class="lp-card-name">Riverbend Animal Rescue</span>
+                  <span class="lp-card-domain"><svg><use href="#lp-i-check"/></svg>riverbend-rescue.test</span>
+                  <span class="lp-card-mission">Vet care, foster homes and second chances for the dogs and cats nobody came back for.</span>
+                  <span class="lp-card-hint">Swipe right to give 5&cent;</span>
+                </div>
+              </div>
+              <span class="lp-touch"></span>
+            </div>
+
+            <div class="lp-app-actions">
+              <span class="lp-round lp-round-pass"><svg><use href="#lp-i-cross"/></svg></span>
+              <span class="lp-round lp-round-give"><svg><use href="#lp-i-heart"/></svg></span>
+            </div>
+            <div class="lp-app-tabs">
+              <span class="is-on"><svg><use href="#lp-i-heart"/></svg>Swipe</span>
+              <span><svg><use href="#lp-i-bolt"/></svg>Giving</span>
+            </div>
+          </div>
+        </div>
+
+        <label class="lp-pause" for="lp-pause"><svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-pause"/></svg>Pause animation</label>
       </div>
     </section>
 
-    <section class="narrow">
-      <h2>What's a Lightning Address?</h2>
-      <p class="muted">A Lightning Address looks like an email, for example <code>donate@yourwallet.com</code>. Lightning wallets such as Coinos, Wallet of Satoshi, Alby, Strike or Phoenix can give you one. Any wallet whose address can receive LNURL-pay payments works.</p>
+    <!-- ============================================================ Why ecash -->
+    <section class="lp-section" aria-labelledby="lp-why-title">
+      <div class="lp-wrap">
+        <p class="lp-eyebrow">Why ecash</p>
+        <h2 class="lp-h2" id="lp-why-title">A nickel is too small to&nbsp;send <em>the usual way.</em></h2>
+
+        <div class="lp-why">
+          <div class="lp-why-problem">
+            <h3 class="lp-label">The problem</h3>
+            <ul class="lp-rows">
+              <li>
+                <span class="lp-row-key"><svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-cross"/></svg>By card</span>
+                <span class="lp-row-val">A 5&cent; gift cannot survive card fees.</span>
+              </li>
+              <li>
+                <span class="lp-row-key"><svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-cross"/></svg>By Lightning, one payment per swipe</span>
+                <span class="lp-row-val">Paying an invoice for every swipe is slow and <span class="lp-nb">fee-heavy</span>.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="lp-why-answer">
+            <h3 class="lp-label">The answer</h3>
+            <ol class="lp-answers">
+              <li><strong>Swipes are ledger entries.</strong> Nothing moves when you swipe. The server writes one line to its ledger, so a swipe is free and instant.</li>
+              <li><strong>The money sits as ecash.</strong> Top-ups become Cashu ecash proofs in one pool, from one mint.</li>
+              <li><strong>Each charity gets one batched payment.</strong> A settlement job pays a charity once its unpaid total reaches $1, the default threshold.</li>
+            </ol>
+          </div>
+        </div>
+
+        <figure class="lp-batch">
+          <div class="lp-batch-art" aria-hidden="true">
+            <div class="lp-batch-side">
+              <div class="lp-nickels"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <span class="lp-batch-cap">20 swipes of 5&cent;</span>
+            </div>
+            <span class="lp-batch-arrow"></span>
+            <div class="lp-batch-side">
+              <span class="lp-dollar">$1</span>
+              <span class="lp-batch-cap">1 payment</span>
+            </div>
+          </div>
+          <figcaption>Twenty swipes of 5&cent; make $1. The charity gets one payment, not twenty.</figcaption>
+        </figure>
+      </div>
     </section>
 
-    <footer>GiveSwipe &middot; Payouts are sent over the Bitcoin Lightning Network. &middot; <a href="/privacy">Privacy</a> &middot; <a href="/support">Support</a></footer>
-  </div>
+    <!-- ================================================= How the money moves -->
+    <section class="lp-section" id="how" aria-labelledby="lp-how-title">
+      <div class="lp-wrap">
+        <p class="lp-eyebrow">How it works</p>
+        <h2 class="lp-h2" id="lp-how-title">How the money <em>moves</em></h2>
+        <p class="lp-sub">Money moves twice: when a donor tops up, and when a charity is paid. Everything in between is bookkeeping.</p>
+
+        <figure class="lp-flow-fig" aria-label="Diagram: how money moves from a donor's wallet, through the GiveSwipe pool, to a charity's Lightning Address">
+          <ol class="lp-flow">
+            <li class="lp-node">
+              <span class="lp-node-kicker">From</span>
+              <h3 class="lp-node-title">Donor wallet</h3>
+              <p class="lp-node-note">Holds ecash from the pool&rsquo;s mint, or pays over Lightning.</p>
+            </li>
+
+            <li class="lp-link lp-link-in">
+              <div class="lp-lane">
+                <span class="lp-lane-text"><b class="lp-step">1</b> A Cashu token</span>
+                <span class="lp-nut">NUT-03 swap</span>
+                <span class="lp-arrow" aria-hidden="true"></span>
+              </div>
+              <span class="lp-or">or</span>
+              <div class="lp-lane lp-lane-under">
+                <span class="lp-arrow" aria-hidden="true"></span>
+                <span class="lp-lane-text"><b class="lp-step">2</b> A Lightning invoice the mint issues</span>
+                <span class="lp-nut">NUT-04 mint</span>
+              </div>
+            </li>
+
+            <li class="lp-node lp-node-pool">
+              <span class="lp-node-kicker">Held as ecash</span>
+              <h3 class="lp-node-title">The GiveSwipe pool</h3>
+              <p class="lp-node-note">Ecash proofs from one mint. The server stores the proofs. The mint backs them.</p>
+              <div class="lp-ledger">
+                <p class="lp-ledger-head"><span><b class="lp-step">3</b> Ledger</span><span>free, instant</span></p>
+                <ul>
+                  <li><span>swipe, Riverbend</span><b>+5&cent;</b></li>
+                  <li><span>swipe, Corner Table</span><b>+5&cent;</b></li>
+                  <li><span>swipe, Riverbend</span><b>+5&cent;</b></li>
+                </ul>
+                <p class="lp-ledger-foot"><span>Riverbend, unpaid total</span><b>$1.00</b></p>
+              </div>
+              <p class="lp-node-note">Swipes are recorded on the ledger. No ecash moves.</p>
+            </li>
+
+            <li class="lp-link lp-link-out">
+              <div class="lp-lane">
+                <span class="lp-lane-text"><b class="lp-step">4</b> One batched melt</span>
+                <span class="lp-nut">NUT-05 melt</span>
+                <span class="lp-arrow" aria-hidden="true"></span>
+              </div>
+              <div class="lp-lane lp-lane-under lp-lane-back">
+                <span class="lp-arrow" aria-hidden="true"></span>
+                <span class="lp-lane-text">Unused fee reserve returns</span>
+                <span class="lp-nut">NUT-08 change</span>
+              </div>
+            </li>
+
+            <li class="lp-node">
+              <span class="lp-node-kicker">To</span>
+              <h3 class="lp-node-title">The charity&rsquo;s Lightning Address</h3>
+              <p class="lp-node-note">One payment for the whole batch.</p>
+            </li>
+          </ol>
+        </figure>
+
+        <ol class="lp-steps">
+          <li>
+            <h3><b class="lp-step">1</b> Top up with ecash</h3>
+            <p>The donor pastes a Cashu token from the pool&rsquo;s mint. The pool swaps it at the mint for fresh proofs (<span class="lp-nb">NUT-03</span>), so the token cannot be spent twice.</p>
+          </li>
+          <li>
+            <h3><b class="lp-step">2</b> Or top up over Lightning</h3>
+            <p>The mint issues the invoice as a mint quote (<span class="lp-nb">NUT-04</span>). Once it is paid, the pool mints proofs for it.</p>
+          </li>
+          <li>
+            <h3><b class="lp-step">3</b> Swipe</h3>
+            <p>Each right swipe moves up to 5&cent; from the donor&rsquo;s balance to a charity&rsquo;s unpaid total. It is a ledger write, so it is free and instant.</p>
+          </li>
+          <li>
+            <h3><b class="lp-step">4</b> Pay out</h3>
+            <p>When a charity&rsquo;s unpaid total reaches $1, the pool melts proofs (<span class="lp-nb">NUT-05</span>) to pay one invoice fetched from the charity&rsquo;s Lightning Address over <span class="lp-nb">LNURL-pay</span>. Each payout keeps back 1.5%, at least 4 sats, for the mint&rsquo;s Lightning fees. Unused fee reserve comes back as change (<span class="lp-nb">NUT-08</span>).</p>
+          </li>
+        </ol>
+
+        <div class="lp-spec">
+          <h3 class="lp-label">The Cashu details</h3>
+          <dl>
+            <div><dt>Rail</dt><dd><code>cashu</code>, in <a href="https://github.com/CarterCole/giveswipe/blob/main/server/src/cashu-rail.ts" rel="noopener">server/src/cashu-rail.ts</a></dd></div>
+            <div><dt>Library</dt><dd><code>@cashu/cashu-ts</code> ^4.14</dd></div>
+            <div><dt>Pool</dt><dd>Ecash proofs from one mint, stored in SQLite (table <code>cashu_proofs</code>)</dd></div>
+            <div><dt>Interrupted melt</dt><dd>Proof states are checked at the mint (<span class="lp-nb">NUT-07</span>) to settle it</dd></div>
+            <div><dt>Lost answers</dt><dd>Every output the pool asks for comes from its seed and a counter that is saved first (<span class="lp-nb">NUT-13</span>). If the mint signs and the answer never arrives, the pool asks for it again (<span class="lp-nb">NUT-09</span>).</dd></div>
+            <div><dt>Mints</dt><dd>The tests run against Nutshell 0.22.1 with a fake Lightning backend. This demo uses the public test mint, which runs cdk-mintd. Neither moves real money.</dd></div>
+            <div><dt>Other rails</dt><dd><code>mock</code> (moves nothing; used when no mint is set), <code>nwc</code> (any <span class="lp-nb">NIP-47</span> Nostr Wallet Connect wallet, so far run only against a fake wallet) and <code>coinos</code> (legacy), behind the same interface</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================== Donors / charities -->
+    <section class="lp-section" aria-labelledby="lp-who-title">
+      <div class="lp-wrap">
+        <p class="lp-eyebrow">Who it is for</p>
+        <h2 class="lp-h2" id="lp-who-title">Two sides, <em>one ledger</em></h2>
+
+        <div class="lp-who">
+          <article class="lp-side" aria-labelledby="lp-donors-title">
+            <h3 class="lp-side-title" id="lp-donors-title">For donors</h3>
+            <dl class="lp-terms">
+              <div><dt>Account</dt><dd>No email and no name. The app makes an anonymous account the first time you open it.</dd></div>
+              <div><dt>Top up</dt><dd>Paste a Cashu token, or pay a Lightning invoice.</dd></div>
+              <div><dt>Per swipe</dt><dd>At most 5&cent;.</dd></div>
+              <div><dt>Per day</dt><dd>A daily limit, $5 by default, stops runaway swiping.</dd></div>
+              <div><dt>History</dt><dd>See where your gifts went and how much has been delivered.</dd></div>
+            </dl>
+            <p class="lp-side-note">The app is not in an app store yet. For now you can <a href="/app">try it in your browser</a>, <a href="#demo">watch the demo</a> or <a href="#source">run it yourself</a>.</p>
+          </article>
+
+          <article class="lp-side" aria-labelledby="lp-charities-title">
+            <h3 class="lp-side-title" id="lp-charities-title">For charities</h3>
+            <dl class="lp-terms">
+              <div><dt>1. Apply</dt><dd>Apply with a Lightning Address. It has to resolve before your application is accepted.</dd></div>
+              <div><dt>2. Verify</dt><dd>Prove you control your website&rsquo;s domain with a DNS TXT record, a file under <code>/.well-known</code>, or a meta tag on your home page.</dd></div>
+              <div><dt>3. Get approved</dt><dd>An admin cannot approve you until the domain verifies. Your card then shows a verified-domain badge.</dd></div>
+              <div><dt>4. Get paid</dt><dd>One payment each time your total reaches $1. Each payout keeps back 1.5%, at least 4 sats, to pay the mint&rsquo;s Lightning fees.</dd></div>
+            </dl>
+            <div class="lp-side-cta">
+              <a class="btn lp-btn lp-btn-dark" href="/apply">List your charity</a>
+              <a class="lp-more" href="/status">Check status<svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-arrow"/></svg></a>
+            </div>
+          </article>
+        </div>
+
+        <aside class="lp-aside" aria-labelledby="lp-lnaddr-title">
+          <h3 id="lp-lnaddr-title">What&rsquo;s a Lightning Address?</h3>
+          <p>A Lightning Address looks like an email, for example <code>donate@example.com</code>. Lightning wallets such as Coinos, Wallet of Satoshi, Alby or Strike can give you one. Any wallet whose address can receive <span class="lp-nb">LNURL-pay</span> payments works.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================================================================= Demo -->
+    <section class="lp-section lp-section-flush" id="demo" aria-labelledby="lp-demo-title">
+      <div class="lp-wrap">
+        <div class="lp-demo">
+          <div class="lp-demo-copy">
+            <p class="lp-eyebrow">Demo</p>
+            <h2 class="lp-h2" id="lp-demo-title">Watch <em>the demo</em></h2>
+            <p>The demo video is linked from the README on GitHub.</p>
+            <a class="btn lp-btn lp-btn-primary" href="https://github.com/CarterCole/giveswipe#readme" rel="noopener">Open the README<svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-out"/></svg></a>
+          </div>
+          <!-- Put the video, or a linked poster image, in place of the comment below.
+               Keep the div free of other text: while it holds only the comment, the
+               stamps drawn after it are shown instead. -->
+          <div class="lp-demo-media"><!-- DEMO_VIDEO --></div>
+          <div class="lp-demo-art" aria-hidden="true">
+            <span class="lp-stamp lp-stamp-pass">PASS</span>
+            <span class="lp-stamp lp-stamp-give">GIVE 5&cent;</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================== Open source -->
+    <section class="lp-section" id="source" aria-labelledby="lp-source-title">
+      <div class="lp-wrap lp-source">
+        <div class="lp-source-copy">
+          <p class="lp-eyebrow">Open source</p>
+          <h2 class="lp-h2" id="lp-source-title">Read it. <em>Run it.</em></h2>
+          <p>GiveSwipe was built in November 2026 for <a href="https://nutnovember.org" rel="noopener">Nut November</a>, a month-long Cashu hackathon. The code is public under the MIT license.</p>
+          <p>Everything except the unmodified create-expo-app starter template and a seven-line Babel config was written that month. Built by Carter Cole, working with Claude Code as a coding agent.</p>
+          <div class="lp-source-cta">
+            <a class="btn lp-btn lp-btn-dark" href="https://github.com/CarterCole/giveswipe" rel="noopener">GiveSwipe on GitHub<svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-out"/></svg></a>
+            <a class="lp-more" href="https://github.com/CarterCole/giveswipe#readme" rel="noopener">Run it yourself: read the README<svg class="lp-ico" aria-hidden="true" focusable="false"><use href="#lp-i-arrow"/></svg></a>
+          </div>
+        </div>
+
+        <div class="lp-term">
+          <p class="lp-term-bar"><span aria-hidden="true"></span>Run it yourself</p>
+          <pre><code><span class="lp-ln lp-c"># a throwaway mint with fake Lightning,</span>
+<span class="lp-ln lp-c"># the server, and the app in a browser</span>
+<span class="lp-ln">git clone https://github.com/CarterCole/giveswipe</span>
+<span class="lp-ln">cd giveswipe</span>
+<span class="lp-ln">docker compose up --build</span>
+<span class="lp-ln"></span>
+<span class="lp-ln lp-c"># the app</span>
+<span class="lp-ln">open http://localhost:8787/app</span>
+<span class="lp-ln lp-c"># the admin page (token: demo-admin)</span>
+<span class="lp-ln">open http://localhost:8787/admin</span></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== Status -->
+    <section class="lp-section lp-section-flush" id="status" aria-labelledby="lp-status-title">
+      <div class="lp-wrap">
+        <div class="lp-status">
+          <h2 class="lp-label" id="lp-status-title"><span class="lp-dot" aria-hidden="true"></span>Status</h2>
+          <div>
+            <p><strong>This is a hackathon build.</strong> It runs against a test mint and has not moved real sats yet. The charities in this demo are made up, and it pays them out at 10&cent; so you can watch it happen.</p>
+            <p>The pool is custodial: donors trust the platform and the one mint it uses. The server&rsquo;s tests include end-to-end runs against a real Nutshell mint with a fake Lightning backend. The iOS app is not in the App Store, and shipping it has <a href="https://github.com/CarterCole/giveswipe/blob/main/docs/app-store.md" rel="noopener">open policy questions</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lp-footer">
+    <div class="lp-wrap lp-footer-in">
+      <p class="lp-footer-brand"><a class="logo" href="/">Give<span>Swipe</span></a> Payouts are sent over the Bitcoin Lightning Network.</p>
+      <nav aria-label="Footer">
+        <a href="/privacy">Privacy</a>
+        <a href="/support">Support</a>
+        <a href="https://github.com/CarterCole/giveswipe" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </footer>
 </body>
 </html>
