@@ -48,8 +48,11 @@ git diff --stat 2172335 HEAD
 | 2026-11-27 18:54 | `433732f` | Fixes from reviews of the app and the Cashu rail: a double press that gave twice, a pool that keeps paying after a mint is reset |
 | 2026-11-27 18:55 | `6a37dcf` | The README, the landing page, the privacy and support pages, and this page |
 | 2026-11-27 18:56 | `a043f8f` | The submission answers and the launch posts |
+| 2026-11-27 19:00 | `af47c58` | The demo video on the site and in the README |
+| 2026-11-27 19:03 | `593b38d` | The final cut of the video, and more room for the tab bar in a browser |
+| 2026-11-27 19:04 | `fb7463d` | The scripts that make the demo film |
 
-Later commits are in `git log`. The last ones add the demo video to the site and the README and bring these pages up to date.
+Later commits are in `git log`. They bring these pages up to date and fix what the last checks found.
 
 ### November 20: `b196275`
 
@@ -202,6 +205,10 @@ Later commits are in `git log`. The last ones add the demo video to the site and
 ### November 27: `a043f8f`
 
 "Add the submission answers and launch posts." 2 files, in `docs/hackathon/`.
+
+### November 27: `af47c58`, `593b38d`, `fb7463d`
+
+The demo film: 85 seconds of the running app and site, narrated, with subtitles. It plays on the landing page, the README links to it, and the scripts that make it are in [`video/`](../video/README.md). The footage is the real product, filmed in a headless browser.
 
 ## How the reviews were done
 

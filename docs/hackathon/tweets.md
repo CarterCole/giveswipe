@@ -3,9 +3,9 @@
 Launch posts for X and Nostr, in the first person. Each block is the exact text to paste.
 
 - The number beside each X post is its length out of 270, counted the way X counts: every link is 23 characters.
-- Attach the demo video to the first post of the thread (and to the standalone post): `server/public/media/giveswipe-demo.mp4` in this repo. Paste the alt text from the last section into the video's description field.
+- Attach the demo video to the first post of the thread (and to the standalone post): `server/public/media/giveswipe-demo.mp4` in this repo (85 seconds, 15 MB, under X's limits). Paste the alt text from the last section into the video's description field.
 - The thread tags @CashuBTC once, in the last post.
-- This file is rebuilt by a script when the test count changes; edit the wording here freely before posting.
+- `build-posts.py` in this folder writes this file and checks every count; edit the wording there or here before posting.
 
 ## Launch thread for X
 
@@ -53,10 +53,10 @@ So the pool derives every output from a seed (NUT-13) and saves the counter firs
 Charities apply with a Lightning Address that has to resolve. Then they prove they control their website's domain: a DNS TXT record, a file under /.well-known, or a meta tag on the home page. No verified domain, no approval. Their card in the app shows the domain.
 ```
 
-**Post 6 of 7** (268/270)
+**Post 6 of 7** (261/270)
 
 ```text
-Status, in a nutshell: it has never moved real sats, and the demo charities are made up. It runs on test mints: Nutshell in the tests, cdk-mintd on the public testnut. 83 tests pass, many against a real mint. The pool is custodial: you trust the platform and its mint.
+Status, in a nutshell: it has never moved real sats, and the demo charities are made up. It runs on test mints: Nutshell in the tests, cdk-mintd on the public testnut. 83 tests, 14 against a real mint. The pool is custodial: you trust the platform and its mint.
 ```
 
 **Post 7 of 7** (266/270)
@@ -106,7 +106,7 @@ The pool can't lose ecash to a dropped connection. Every output it asks the mint
 
 Charities apply on the website with a Lightning Address that has to resolve. Then they prove they control their website's domain with a DNS TXT record, a file under /.well-known, or a meta tag on the home page. An admin can't approve a charity until its domain verifies, and the app shows the verified domain on the charity's card.
 
-Honest status: it has never moved real sats, and the charities in the demo are made up. It runs on test mints: Nutshell in the tests and cdk-mintd on the public testnut. 83 tests pass, many of them end to end against a real mint. The pool is custodial, so donors trust the platform and the one mint it uses. Getting the iOS app through App Review is an open question.
+Honest status: it has never moved real sats, and the charities in the demo are made up. It runs on test mints: Nutshell in the tests and cdk-mintd on the public testnut. 83 tests pass, 14 of them against a real mint. The pool is custodial, so donors trust the platform and the one mint it uses. Getting the iOS app through App Review is an open question.
 
 Only the Expo starter template is older than this month. Everything else was written in November, working with Claude Code as my coding agent. It's my first Cashu project. MIT licensed.
 

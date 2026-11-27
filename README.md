@@ -137,6 +137,7 @@ npm install && npx expo start --web
 - `server/test/`: the tests described below.
 - `Dockerfile`, `compose.yml`: the whole thing in one container, next to a throwaway mint.
 - `deploy/`: what the public demo runs on. See [`deploy/README.md`](deploy/README.md).
+- `video/`: the scripts that film the running product and render the demo video. See [`video/README.md`](video/README.md).
 - `docs/`: [`NOVEMBER.md`](docs/NOVEMBER.md), what was built this month; [`app-store.md`](docs/app-store.md), notes on shipping the iOS app; `hackathon/`, the submission text and launch posts; `media/`, the pictures on this page.
 
 ## Tests
