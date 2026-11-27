@@ -46,6 +46,8 @@ export interface Rail {
   receiveEcash?(token: string): Promise<EcashReceipt>;
   /** What the pool holds, after asking the mint about proofs left pending. */
   poolStatus?(): Promise<PoolStatus>;
+  /** Ask the mint again for ecash it signed for the pool but that was never stored. */
+  restoreFromSeed?(): Promise<{ sats: number; proofs: number }>;
 }
 
 /** In-memory rail for development and tests. Nothing real moves. */

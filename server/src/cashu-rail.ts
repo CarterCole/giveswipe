@@ -9,8 +9,15 @@
 //   Charity payout:          the mint pays the charity's Lightning Address
 //                            invoice with pool proofs (melt, NUT-05). Inputs
 //                            worth more than needed come back as change (NUT-08).
+//
+// The pool's outputs are deterministic (NUT-13): each comes from the pool's seed
+// and a counter that is saved before the request goes out. If the mint signs
+// but the answer is lost, the pool asks for those counters again (NUT-09)
+// instead of losing the ecash. See restoreRanges() and restoreFromSeed().
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomBytes } from "node:crypto";
 import { Amount, type AmountLike, CheckStateEnum, getTokenMetadata, MeltQuoteState, MintQuoteState, Wallet } from "@cashu/cashu-ts";
-import type { MeltQuoteBolt11Response, Proof, ProofLike } from "@cashu/cashu-ts";
+import type { CounterSource, MeltQuoteBolt11Response, Proof, ProofLike } from "@cashu/cashu-ts";
 import { type DB, now, tx } from "./db.ts";
 import { bad, HttpError } from "./errors.ts";
 import { fetchInvoice, type Resolver } from "./lnaddress.ts";
@@ -30,6 +37,11 @@ const isSpentError = (e: any) =>
 
 type ProofRow = { secret: string; keyset_id: string; amount: number; c: string; dleq: string | null };
 
+/** Counters one operation reserved: where its outputs are, if they have to be asked for again. */
+type CounterRange = { keysetId: string; start: number; count: number };
+// How many outputs to ask the mint to re-sign per request when restoring.
+const RESTORE_BATCH = 100;
+
 // The app polls an open top-up every few seconds, and every donor's polls reach
 // the mint from this one server. A stock Nutshell mint allows an address 60
 // requests a minute. So the mint is asked about one quote after 2s, then 3s
@@ -47,6 +59,10 @@ export class CashuRail implements Rail {
   price: PriceFeed;
   fetch: typeof fetch;
   private walletP: Promise<Wallet> | null = null;
+  private seed: Uint8Array;
+  private counters: CounterSource;
+  /** The counter ranges the operation now running has reserved (see tracked()). */
+  private reserving = new AsyncLocalStorage<CounterRange[]>();
   private minting = new Map<string, Promise<boolean>>();
   private quoteAsked = new Map<string, { at: number; times: number }>();
   private quoteAsks: number[] = [];
@@ -57,12 +73,73 @@ export class CashuRail implements Rail {
     this.resolve = opts.resolve;
     this.price = opts.price;
     this.fetch = opts.fetchImpl ?? fetch;
+    this.seed = this.loadSeed();
+    this.counters = this.counterSource();
+  }
+
+  /** The pool's seed: made once, kept next to the proofs it can restore. */
+  private loadSeed(): Uint8Array {
+    const row = this.db.prepare(`SELECT value FROM cashu_wallet WHERE key = 'seed'`).get() as { value: string } | undefined;
+    if (row) return Buffer.from(row.value, "hex");
+    const seed = randomBytes(32);
+    this.db.prepare(`INSERT INTO cashu_wallet (key, value) VALUES ('seed', ?)`).run(seed.toString("hex"));
+    return seed;
+  }
+
+  /**
+   * Counters for deterministic outputs, kept in SQLite: a counter is spent the
+   * moment it is reserved, before any request, so a restart never reuses one.
+   * Each call reads and writes with no await in between, which makes it atomic here.
+   */
+  private counterSource(): CounterSource {
+    const next = (id: string) =>
+      ((this.db.prepare(`SELECT next FROM cashu_counters WHERE keyset_id = ?`).get(id) as { next: number } | undefined)?.next ?? 0);
+    const set = (id: string, value: number) =>
+      this.db
+        .prepare(`INSERT INTO cashu_counters (keyset_id, next) VALUES (?, ?) ON CONFLICT(keyset_id) DO UPDATE SET next = excluded.next`)
+        .run(id, value);
+    const note = (keysetId: string, start: number, count: number) => {
+      if (count > 0) this.reserving.getStore()?.push({ keysetId, start, count });
+      return { start, count };
+    };
+    return {
+      reserve: async (id, n) => {
+        const start = next(id);
+        if (n > 0) set(id, start + n);
+        return note(id, start, n);
+      },
+      reserveAt: async (id, start, count) => {
+        if (start < next(id)) throw new Error(`counter ${start} for keyset ${id} was already used`);
+        set(id, start + count);
+        return note(id, start, count);
+      },
+      advanceToAtLeast: async (id, minNext) => {
+        if (minNext > next(id)) set(id, minNext);
+      },
+      snapshot: async () =>
+        Object.fromEntries(
+          (this.db.prepare(`SELECT keyset_id, next FROM cashu_counters`).all() as { keyset_id: string; next: number }[]).map((r) => [
+            r.keyset_id,
+            r.next,
+          ]),
+        ),
+    };
+  }
+
+  /** Run one mint operation and remember which counters it reserved, even if it throws. */
+  private async tracked<T>(op: () => Promise<T>): Promise<{ ranges: CounterRange[]; result?: T; error?: unknown }> {
+    const ranges: CounterRange[] = [];
+    try {
+      return { ranges, result: await this.reserving.run(ranges, op) };
+    } catch (error) {
+      return { ranges, error };
+    }
   }
 
   /** The wallet for our one mint, with its keysets loaded. Retried after a failed load. */
   wallet(): Promise<Wallet> {
     if (!this.walletP) {
-      const w = new Wallet(this.mintUrl, { unit: "sat" });
+      const w = new Wallet(this.mintUrl, { unit: "sat", bip39seed: this.seed, counterSource: this.counters });
       this.walletP = w.loadMint().then(
         () => w,
         (e) => {
@@ -158,17 +235,26 @@ export class CashuRail implements Rail {
     if (q.state === MintQuoteState.UNPAID) return false;
     const amount = Amount.from(q.amount).toNumber();
     if (q.state === MintQuoteState.ISSUED) {
-      // Paid and issued, but we never saved the proofs: a crash between the
-      // mint answering and the insert. The donor did pay, so they are credited;
-      // the pool is short by this amount, which poolStatus() makes visible.
-      console.error(`[giveswipe] mint quote ${quote} was issued but its proofs were not saved (${amount} sats)`);
+      // Paid and issued, but we have no record of it: the process died between
+      // the mint answering and the insert. The donor did pay, so they are
+      // credited, and the proofs are asked for again from the pool's seed.
+      const back = await this.restoreFromSeed().catch((e) => ({ sats: 0, proofs: 0, error: (e as Error).message }));
+      console.error(`[giveswipe] mint quote ${quote} (${amount} sats) was issued but never stored; restored ${back.sats} sats from the seed`);
       this.db.prepare(`INSERT OR IGNORE INTO cashu_mint_quotes (quote, sats, issued_at) VALUES (?, ?, ?)`).run(quote, amount, now());
       return true;
     }
-    const proofs = await w.mintProofsBolt11(amount, q);
+    const minted = await this.tracked(() => w.mintProofsBolt11(amount, q));
+    let proofs = minted.result;
+    if (!proofs) {
+      // The mint may have signed and the answer got lost. Ask for those outputs again.
+      proofs = await this.restoreRanges(minted.ranges, `mint:${quote}`).catch(() => []);
+      if (!proofs.length) throw minted.error;
+      console.warn(`[giveswipe] the answer to minting quote ${quote} was lost; restored ${total(proofs)} sats from the seed`);
+    }
+    const got = proofs;
     tx(this.db, () => {
-      this.db.prepare(`INSERT INTO cashu_mint_quotes (quote, sats, issued_at) VALUES (?, ?, ?)`).run(quote, amount, now());
-      this.saveProofs(proofs, `mint:${quote}`);
+      this.db.prepare(`INSERT OR IGNORE INTO cashu_mint_quotes (quote, sats, issued_at) VALUES (?, ?, ?)`).run(quote, amount, now());
+      this.saveProofs(got, `mint:${quote}`);
     });
     return true;
   }
@@ -198,16 +284,65 @@ export class CashuRail implements Rail {
   async receiveEcash(token: string): Promise<EcashReceipt> {
     const { sats: offered } = this.inspectEcash(token);
     const w = await this.wallet();
-    let proofs: Proof[];
-    try {
-      proofs = await w.receive(token.trim());
-    } catch (e) {
-      if (isSpentError(e)) throw bad("this token has already been redeemed");
-      throw new HttpError(502, `the mint could not redeem the token: ${(e as Error).message}`);
+    const swap = await this.tracked(() => w.receive(token.trim()));
+    let proofs = swap.result;
+    if (!proofs) {
+      if (isSpentError(swap.error)) throw bad("this token has already been redeemed");
+      // The mint may have done the swap and the answer got lost: the token is
+      // spent and nobody holds the new proofs. Ask for those outputs again.
+      proofs = await this.restoreRanges(swap.ranges, "ecash").catch(() => []);
+      if (!proofs.length) throw new HttpError(502, `the mint could not redeem the token: ${(swap.error as Error).message}`);
+      console.warn(`[giveswipe] the answer to a swap was lost; restored ${total(proofs)} sats from the seed`);
     }
     this.saveProofs(proofs, "ecash");
     const got = total(proofs);
     return { sats: got, feeSats: offered - got };
+  }
+
+  // ---- ecash whose answer was lost (NUT-09) -----------------------------------
+
+  /**
+   * Ask the mint to sign these counters' outputs again, and keep what is ours:
+   * proofs that are unspent and not in the table yet. Returns what was added.
+   */
+  async restoreRanges(ranges: CounterRange[], source = "restored"): Promise<Proof[]> {
+    if (!ranges.length) return [];
+    const w = await this.wallet();
+    const found: Proof[] = [];
+    for (const r of ranges) {
+      for (let at = r.start; at < r.start + r.count; at += RESTORE_BATCH) {
+        const batch = await w.restore(at, Math.min(RESTORE_BATCH, r.start + r.count - at), { keysetId: r.keysetId });
+        found.push(...batch.proofs);
+      }
+    }
+    const have = this.db.prepare(`SELECT 1 FROM cashu_proofs WHERE secret = ?`);
+    const fresh = found.filter((p) => !have.get(p.secret));
+    if (!fresh.length) return [];
+    const states = await w.checkProofsStates(fresh);
+    const ours = fresh.filter((_, i) => states[i]?.state === CheckStateEnum.UNSPENT);
+    tx(this.db, () => this.saveProofs(ours, source));
+    return ours;
+  }
+
+  /**
+   * Go over every counter the pool has ever reserved. Run at start-up, it picks
+   * up ecash that a crash left at the mint: signed for the pool, never stored.
+   * A keyset the mint no longer knows is skipped.
+   */
+  async restoreFromSeed(): Promise<{ sats: number; proofs: number }> {
+    const used = this.db.prepare(`SELECT keyset_id, next FROM cashu_counters WHERE next > 0`).all() as { keyset_id: string; next: number }[];
+    let sats = 0;
+    let proofs = 0;
+    for (const k of used) {
+      try {
+        const back = await this.restoreRanges([{ keysetId: k.keyset_id, start: 0, count: k.next }], "restored");
+        sats += total(back);
+        proofs += back.length;
+      } catch (e) {
+        console.error(`[giveswipe] could not restore keyset ${k.keyset_id}: ${(e as Error).message}`);
+      }
+    }
+    return { sats, proofs };
   }
 
   // ---- charity payouts (NUT-05 melt) -----------------------------------------
@@ -237,12 +372,9 @@ export class CashuRail implements Rail {
     }
     tx(this.db, () => this.setState(picked, "pending", quote.quote));
 
-    let res: Awaited<ReturnType<Wallet["meltProofsBolt11"]>>;
-    try {
-      res = await w.meltProofsBolt11(quote, picked);
-    } catch (e) {
-      return this.recover(w, quote, picked, e as Error);
-    }
+    const melt = await this.tracked(() => w.meltProofsBolt11(quote, picked));
+    if (!melt.result) return this.recover(w, quote, picked, melt.error as Error, melt.ranges);
+    const res = melt.result;
     if (res.quote.state !== MeltQuoteState.PAID) {
       // The mint is still paying. Proofs stay pending; poolStatus() settles them later.
       throw new RailError(`the mint reports the payment as ${res.quote.state}`, false);
@@ -260,14 +392,19 @@ export class CashuRail implements Rail {
   }
 
   /** The melt call failed. Ask the mint what happened before deciding. */
-  private async recover(w: Wallet, quote: MeltQuoteBolt11Response, picked: ProofLike[], cause: Error) {
+  private async recover(w: Wallet, quote: MeltQuoteBolt11Response, picked: ProofLike[], cause: Error, ranges: CounterRange[]) {
     let q: MeltQuoteBolt11Response;
     try {
       q = await w.checkMeltQuoteBolt11(quote.quote);
     } catch (e) {
       throw new RailError(`${cause.message}; melt status check failed: ${(e as Error).message}`, false);
     }
-    if (q.state === MeltQuoteState.PAID) return this.settled(quote, picked, [], q.payment_preimage); // change, if any, is lost
+    if (q.state === MeltQuoteState.PAID) {
+      // Paid, but the answer with the change in it was lost. The change outputs
+      // came from the seed too, so ask for them again.
+      const change = await this.restoreRanges(ranges, `change:${quote.quote}`).catch(() => []);
+      return this.settled(quote, picked, change, q.payment_preimage);
+    }
     if (q.state === MeltQuoteState.UNPAID) {
       const states = await w.checkProofsStates(picked).catch(() => null);
       if (states && states.length === picked.length && states.every((s) => s.state === CheckStateEnum.UNSPENT)) {
@@ -291,6 +428,8 @@ export class CashuRail implements Rail {
           else if (s === CheckStateEnum.UNSPENT) this.setState([p], "unspent", null);
         });
       });
+      // A melt that finished after we stopped waiting may have left change.
+      if (states.some((s) => s?.state === CheckStateEnum.SPENT)) await this.restoreFromSeed();
     }
     const one = (sql: string) => this.db.prepare(sql).get() as any;
     const p = one(`SELECT COALESCE(SUM(amount), 0) AS v FROM cashu_proofs WHERE state = 'pending'`).v;

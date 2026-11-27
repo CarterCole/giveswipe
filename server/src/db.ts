@@ -95,6 +95,22 @@ CREATE TABLE IF NOT EXISTS cashu_proofs (
 );
 CREATE INDEX IF NOT EXISTS cashu_proofs_state ON cashu_proofs(state);
 
+-- The pool wallet's seed, and how far it has counted for each keyset. Every
+-- output the pool asks the mint to sign is derived from the seed and a counter
+-- (NUT-13), and the counter is moved on here before the request is sent. So
+-- ecash the mint signed but whose answer never arrived (a dropped connection,
+-- a crash) can be asked for again by counter (NUT-09), and no counter is used
+-- twice. Whoever can read this file already holds the proofs; the seed adds no
+-- new secret to guard, but it is one more reason to back the file up.
+CREATE TABLE IF NOT EXISTS cashu_wallet (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cashu_counters (
+  keyset_id TEXT PRIMARY KEY,
+  next INTEGER NOT NULL CHECK (next >= 0)
+);
+
 -- Mint quotes (Lightning top-ups through the mint) we have turned into proofs,
 -- so a quote is never minted twice.
 CREATE TABLE IF NOT EXISTS cashu_mint_quotes (

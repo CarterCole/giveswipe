@@ -137,6 +137,96 @@ describe("cashu rail against a real mint", { skip: mintUp ? false : `no mint at 
   });
 });
 
+describe("ecash the mint signed but the pool never heard about", { skip: mintUp ? false : `no mint at ${MINT}` }, () => {
+  let donor: Awaited<ReturnType<typeof donorWallet>>;
+  const newRail = (db = openDb(":memory:")) =>
+    new CashuRail({ mintUrl: MINT, db, resolve, price: async () => RATE, fetchImpl: lnurlFetch });
+  const counters = (db: ReturnType<typeof openDb>) =>
+    ((db.prepare(`SELECT COALESCE(SUM(next), 0) AS n FROM cashu_counters`).get() as any).n as number);
+
+  /** The next call of this wallet method does its work at the mint, then the answer is lost. */
+  const loseTheAnswerOf = async (rail: CashuRail, method: "receive" | "mintProofsBolt11" | "meltProofsBolt11") => {
+    const w: any = await rail.wallet();
+    const real = w[method].bind(w);
+    w[method] = async (...args: unknown[]) => {
+      w[method] = real;
+      await real(...args);
+      throw new Error("socket hang up");
+    };
+  };
+
+  before(async () => {
+    await charityWallet.loadMint();
+    donor = await donorWallet();
+    await donor.fund(4000);
+  });
+
+  test("the pool's outputs come from its seed, and a restart never reuses a counter", async () => {
+    const db = openDb(":memory:");
+    const first = newRail(db);
+    await first.receiveEcash(await donor.token(100));
+    const used = counters(db);
+    assert.ok(used > 0, "the swap reserved counters");
+    // A new process on the same database: same seed, counters carry on. Starting
+    // again from zero would ask the mint to sign outputs it has already signed.
+    const second = newRail(db);
+    await second.receiveEcash(await donor.token(100));
+    assert.ok(counters(db) > used);
+    assert.ok(second.balanceSats() >= 196, `pool holds ${second.balanceSats()}`);
+  });
+
+  test("a swap whose answer is lost is restored, and the donor is credited once", async () => {
+    const rail = newRail();
+    const token = await donor.token(500);
+    await loseTheAnswerOf(rail, "receive");
+    const got = await rail.receiveEcash(token);
+    assert.ok(got.sats >= 495 && got.sats <= 500, `restored ${got.sats}`);
+    assert.equal(rail.balanceSats(), got.sats);
+    await assert.rejects(rail.receiveEcash(token), /already been redeemed/);
+    assert.equal(rail.balanceSats(), got.sats);
+  });
+
+  test("a Lightning top-up whose proofs were minted but never arrived still lands in the pool", async () => {
+    const rail = newRail();
+    const inv = await rail.createInvoice(300, "GiveSwipe top-up");
+    const w = await rail.wallet();
+    await until(async () => (await w.checkMintQuoteBolt11(inv.id)).state === MintQuoteState.PAID);
+    await loseTheAnswerOf(rail, "mintProofsBolt11");
+    assert.equal(await rail.isInvoicePaid(inv.id), true);
+    assert.equal(rail.balanceSats(), 300);
+  });
+
+  test("a crash between the mint signing and the pool storing: the next start restores it", async () => {
+    const db = openDb(":memory:");
+    const token = await donor.token(400);
+    // The swap happens at the mint, and this process dies before it stores anything.
+    await (await newRail(db).wallet()).receive(token);
+    const restarted = newRail(db);
+    assert.equal(restarted.balanceSats(), 0);
+    const back = await restarted.restoreFromSeed();
+    assert.ok(back.sats >= 395 && back.sats <= 400, `restored ${back.sats}`);
+    assert.equal(restarted.balanceSats(), back.sats);
+    assert.deepEqual(await restarted.restoreFromSeed(), { sats: 0, proofs: 0 }, "a second pass finds nothing new");
+    // What came back is real ecash: it pays a charity.
+    const paid = await restarted.payLightningAddress("give@charity.example", 100, "GiveSwipe: 2 donations");
+    assert.ok(paid.ref);
+    assert.equal(restarted.balanceSats(), back.sats - 100 - paid.feeSats);
+  });
+
+  test("a payout whose answer is lost is still booked as paid, and its change comes back", async () => {
+    const rail = newRail();
+    await rail.receiveEcash(await donor.token(1000));
+    const before = rail.balanceSats();
+    await loseTheAnswerOf(rail, "meltProofsBolt11");
+    const paid = await rail.payLightningAddress("give@charity.example", 300, "GiveSwipe: 6 donations");
+    assert.ok(paid.feeSats >= 0 && paid.feeSats <= 5, `fee ${paid.feeSats}: larger means the change was lost`);
+    assert.equal(rail.balanceSats(), before - 300 - paid.feeSats);
+    const pool = await rail.poolStatus();
+    assert.equal(pool.pendingSats, 0);
+    assert.equal(pool.unspentSats, rail.balanceSats());
+  });
+});
+
 describe("the whole platform on the cashu rail", { skip: mintUp ? false : `no mint at ${MINT}` }, () => {
   let base = "";
   let app: ReturnType<typeof buildApp>;

@@ -131,6 +131,12 @@ export function buildApp(opts: {
     admin(req);
     return ledger.settle();
   });
+  // Ask the mint again for anything it signed for the pool that was never stored.
+  r.post("/api/admin/pool/restore", async (req) => {
+    admin(req);
+    if (!rail.restoreFromSeed) throw notFound("this rail has no ecash pool");
+    return rail.restoreFromSeed();
+  });
   // What the server takes the caller's address to be: for setting TRUST_PROXY right.
   r.get("/api/admin/whoami", (req) => {
     admin(req);

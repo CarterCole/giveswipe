@@ -36,11 +36,14 @@ if (faucet) console.log(`[giveswipe] demo: the test ecash faucet is on (${faucet
 
 const { server, ledger } = buildApp({ config, db, rail, resolve, verifyDomain, faucet });
 
-// Proofs left pending by a melt that was interrupted: ask the mint how it ended.
-rail
-  .poolStatus?.()
-  .then((p) => console.log(`[giveswipe] ecash pool at ${p.mint}: ${p.unspentSats} sats in ${p.proofs} proofs, ${p.pendingSats} pending`))
-  .catch((e) => console.error("[giveswipe] could not check the ecash pool:", (e as Error).message));
+// A crash can leave ecash at the mint that was signed for the pool but never
+// stored, and proofs pending in a melt that was cut off. Ask the mint about both.
+(async () => {
+  const back = await rail.restoreFromSeed?.();
+  if (back?.proofs) console.warn(`[giveswipe] restored ${back.sats} sats in ${back.proofs} proofs that were never stored`);
+  const p = await rail.poolStatus?.();
+  if (p) console.log(`[giveswipe] ecash pool at ${p.mint}: ${p.unspentSats} sats in ${p.proofs} proofs, ${p.pendingSats} pending`);
+})().catch((e) => console.error("[giveswipe] could not check the ecash pool:", (e as Error).message));
 
 setInterval(() => {
   ledger
@@ -54,3 +57,18 @@ setInterval(() => {
 server.listen(config.port, () => {
   console.log(`[giveswipe] listening on http://localhost:${config.port} (rail: ${rail.name}) at ${new Date(now()).toISOString()}`);
 });
+
+// Stop when asked to (docker stop, a process manager): finish the requests in
+// hand, close the database, and go. A payout that is mid-flight is parked as
+// "unknown" by the check at the top of this file on the next start.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    console.log(`[giveswipe] ${signal}: shutting down`);
+    server.close(() => {
+      db.close();
+      process.exit(0);
+    });
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(0), 5000).unref();
+  });
+}
