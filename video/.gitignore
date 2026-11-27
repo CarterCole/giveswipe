@@ -1,0 +1,9 @@
+# What the scripts make: footage of the running product, intermediate frames and audio,
+# and the rendered film (the published copy is server/public/media/giveswipe-demo.mp4).
+/footage/
+/build/
+/out/
+/work/
+/probe/
+# The narrator's recorded lines. Without them the film renders with silence under each line.
+/voice/

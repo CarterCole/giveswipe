@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GiveSwipe demo film</title>
+<!--
+  The GiveSwipe demo film, drawn at any instant by render(t), 1920x1080. render.mjs gives it
+  window.FACTS before it loads: the scenes and their times and the caption cues (timing.mjs:
+  build/timing.json) and what the real product did when it was filmed (capture.mjs: every
+  clip's frames with the mouse on each, marks, and what the pages said). Nothing animates on
+  its own clock, so every frame is exact.
+
+  Every picture of the app or the website is a frame of that footage, with a soft dot where
+  the mouse was. Waiting on the server or the mint (marked wait0/wait1 by capture.mjs) is
+  shortened; swipes are never played faster than they were made. Numbers on screen next to
+  the footage are read from the pages (clip facts). The motion graphics (scenes card,
+  lightning, ecash, open, end) are drawn here.
+-->
+<style>
+  :root {
+    --paper: #fbf8f3; --ink: #1d1a16; --coral: #e2553d; --green: #1f7a4d; --muted: #6b645b; --line: #e7e0d5;
+    --soft: #f3ede3; --gold: #fdf0d3; --goldink: #8a5a00; --blush: #fdeae6;
+    --sans: -apple-system, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); }
+  body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; position: relative; }
+  #bg { position: absolute; inset: 0;
+        background: radial-gradient(ellipse 70% 60% at 78% 30%, rgba(226,85,61,.07), transparent 70%),
+                    radial-gradient(ellipse 60% 60% at 10% 90%, rgba(31,122,77,.05), transparent 70%); }
+  .scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; }
+
+  /* the corner marks */
+  #mark { position: absolute; left: 64px; top: 30px; font: 800 28px/1 var(--sans); letter-spacing: -.01em; }
+  #mark span { color: var(--coral); }
+  #demo { position: absolute; right: 64px; top: 28px; padding: 8px 16px; border-radius: 999px; background: var(--gold); color: var(--goldink);
+          font: 700 17px/1 var(--sans); letter-spacing: .1em; }
+
+  /* words beside the footage */
+  .col { position: absolute; }
+  .kick { display: inline-block; font: 800 21px/1 var(--sans); letter-spacing: .16em; color: var(--coral); text-transform: uppercase; margin-bottom: 22px; }
+  .kick.box { padding: 10px 16px 9px; border-radius: 10px; background: var(--ink); color: var(--paper); letter-spacing: .12em; }
+  h2 { margin: 0 0 22px; font: 800 70px/1.04 var(--sans); letter-spacing: -.025em; }
+  h2 em { font-style: normal; color: var(--coral); }
+  h2 i { font-style: normal; color: var(--green); }
+  .lede { margin: 0; font: 500 33px/1.34 var(--sans); color: var(--muted); letter-spacing: -.005em; }
+  .lede b { color: var(--ink); font-weight: 700; }
+  .lede em { font-style: normal; color: var(--green); font-weight: 700; }
+  .fine { font: 600 21px/1.4 var(--sans); color: var(--muted); }
+  .quote { display: inline-block; padding: 16px 22px; border-radius: 16px; background: #eaf5ee; color: var(--green); font: 700 27px/1.35 var(--sans); }
+  .quote small { display: block; margin-bottom: 6px; font: 700 16px/1 var(--sans); letter-spacing: .14em; color: #5a9d7b; text-transform: uppercase; }
+
+  /* the phone: a frame around a frame of the footage */
+  .phone { position: absolute; border-radius: 60px; background: var(--ink); box-shadow: 0 40px 80px rgba(29,26,22,.22), 0 6px 18px rgba(29,26,22,.18); }
+  .phone .screen { position: absolute; overflow: hidden; border-radius: 46px; background: #fff; }
+  .phone .screen img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .dot { position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; pointer-events: none; opacity: 0;
+         background: rgba(29,26,22,.3); border: 3px solid rgba(255,255,255,.88); box-shadow: 0 2px 12px rgba(29,26,22,.28); }
+  .dot.light { background: rgba(226,85,61,.38); }
+  .zone { position: absolute; border: 3px solid var(--coral); border-radius: 12px; box-shadow: 0 0 0 4px rgba(226,85,61,.16); opacity: 0; }
+  .lens { position: absolute; }
+  .lens .lv { position: absolute; inset: 0; overflow: hidden; border-radius: 26px; background: #fff; border: 3px solid var(--coral);
+              box-shadow: 0 30px 60px rgba(29,26,22,.16), 0 0 0 8px rgba(226,85,61,.1); }
+  .lens img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .lens .tag { position: absolute; right: 26px; top: -13px; padding: 6px 12px 5px; border-radius: 999px; background: var(--coral); color: #fff;
+               font: 800 14px/1 var(--sans); letter-spacing: .12em; }
+  .vflow { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  .vflow .node { text-align: left; padding: 15px 20px; font-size: 27px; }
+  .vflow .node small { font-size: 19px; }
+  .vflow .arrow { text-align: center; font-size: 28px; line-height: .9; }
+  .pending { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 30px;
+             font: 700 26px/1.3 var(--sans); color: var(--muted); background: repeating-linear-gradient(45deg, #f3ede3 0 18px, #ece4d7 18px 36px); }
+
+  /* the website, in a window */
+  .win { position: absolute; border-radius: 16px; background: #fff; overflow: hidden; box-shadow: 0 40px 80px rgba(29,26,22,.2), 0 0 0 1px rgba(29,26,22,.1); }
+  .win .tb { height: 48px; display: flex; align-items: center; gap: 9px; padding: 0 18px; background: #efe9df; border-bottom: 1px solid var(--line); }
+  .win .tb i { width: 13px; height: 13px; border-radius: 50%; background: #d3c9ba; }
+  .win .tb .url { margin-left: 16px; flex: 1; max-width: 760px; padding: 7px 16px; border-radius: 999px; background: #fff; font: 500 19px/1.2 var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .win .tb .url b { color: var(--ink); font-weight: 600; }
+  .view { position: relative; overflow: hidden; background: #fbf8f3; }
+  .view img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+  .chips { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+  .chip { display: flex; gap: 14px; align-items: center; padding: 13px 20px 13px 14px; border-radius: 14px; background: #fff; border: 2px solid var(--line);
+          font: 700 27px/1.15 var(--sans); }
+  .chip u { text-decoration: none; display: inline-flex; width: 38px; height: 38px; border-radius: 50%; align-items: center; justify-content: center;
+            background: var(--soft); color: var(--muted); font: 800 20px/1 var(--sans); flex: none; }
+  .chip.on { border-color: var(--green); }
+  .chip.on u { background: var(--green); color: #fff; }
+  .chip code { font: 600 23px/1 var(--mono); color: var(--muted); }
+
+  /* the ledger beside the deck */
+  .ledger { width: 900px; border-radius: 20px; background: #fff; border: 2px solid var(--line); overflow: hidden; box-shadow: 0 16px 40px rgba(29,26,22,.08); }
+  .ledger .head { display: flex; justify-content: space-between; padding: 14px 24px 12px; background: var(--soft); font: 800 17px/1 var(--sans); letter-spacing: .14em; color: var(--muted); }
+  .ledger .row { display: flex; align-items: center; gap: 18px; padding: 0 26px; height: 74px; border-top: 1px solid var(--line); font: 650 32px/1 var(--sans); }
+  .ledger .row .amt { width: 92px; font: 800 32px/1 var(--mono); color: var(--green); }
+  .ledger .row .bal { margin-left: auto; font: 600 27px/1 var(--mono); color: var(--muted); }
+
+  /* flow boxes */
+  .flow { display: flex; align-items: center; gap: 14px; }
+  .node { padding: 16px 20px; border-radius: 16px; background: #fff; border: 2px solid var(--line); font: 700 25px/1.2 var(--sans); text-align: center; }
+  .node small { display: block; margin-top: 5px; font: 600 18px/1.2 var(--sans); color: var(--muted); }
+  .node.mint { border-color: var(--coral); }
+  .node.pool { border-color: var(--green); background: #f2f9f5; }
+  .arrow { font: 800 34px/1 var(--sans); color: var(--muted); }
+
+  #caption { position: absolute; left: 0; right: 0; bottom: 38px; display: flex; justify-content: center; }
+  #caption div { padding: 12px 30px 14px; border-radius: 16px; background: rgba(29,26,22,.93); color: #fff; text-align: center;
+                 font: 650 43px/1.26 var(--sans); letter-spacing: -.005em; white-space: pre; }
+  #fade { position: absolute; inset: 0; background: var(--paper); opacity: 0; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="scenes"></div>
+<div id="mark">Give<span>Swipe</span></div>
+<div id="demo">DEMO · TEST MINT · FICTIONAL CHARITIES</div>
+<div id="caption"></div>
+<div id="fade"></div>
+<script>
+const F = window.FACTS;
+const FPS = 30;
+const T = F.timing, DURATION = T.duration;
+const XF = 0.3;
+const CLIP = F.clips;
+
+// --- helpers --------------------------------------------------------------------------------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => { x = clamp(x); return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+const out3 = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const rise = (t, at, dur = 0.5) => out3((t - at) / dur);
+const lerp = (a, b, p) => a + (b - a) * p;
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
+const decoded = [];
+function frame(img, src) {
+  if (img.getAttribute('src') !== src) { img.setAttribute('src', src); decoded.push(img.decode().catch(() => {})); }
+}
+/** Fade and lift an element in at time `at` (seconds into the scene). */
+function show(e, L, at, dur = 0.45, dy = 16) {
+  if (!e) return 0;
+  const p = rise(L, at, dur);
+  e.style.opacity = p; e.style.transform = `translateY(${((1 - p) * dy).toFixed(2)}px)`;
+  return p;
+}
+const q = (n, sel) => n.querySelector(sel);
+const qa = (n, sel) => [...n.querySelectorAll(sel)];
+
+// --- the footage ----------------------------------------------------------------------------
+const have = (name) => !!CLIP[name];
+const marks = (name, label) => (CLIP[name]?.marks ?? []).filter((m) => m.label === label);
+const mark = (name, label, d = 0) => marks(name, label)[0]?.t ?? d;
+const clipEnd = (name) => CLIP[name].frames.at(-1).t;
+function frameAt(name, t) {
+  const f = CLIP[name].frames;
+  let lo = 0, hi = f.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (f[mid].t <= t) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+// where the pointer is worth drawing: while it moves or is pressed, and a moment either side
+for (const c of Object.values(CLIP)) {
+  const f = c.frames, live = f.map((x, i) => x.m[2] === 1 || (i > 0 && (Math.abs(x.m[0] - f[i - 1].m[0]) + Math.abs(x.m[1] - f[i - 1].m[1])) > 0.2));
+  c.active = f.map((_, i) => { let near = 99; for (let k = -14; k <= 10; k++) if (live[i + k]) near = Math.min(near, Math.abs(k)); return clamp(1.25 - near / 11); });
+}
+/**
+ * An edit of a clip: [from, to] of its own time with every marked wait longer than maxWait
+ * played in maxWait. at(u) is the clip time for edited time u.
+ */
+function edit(name, { from = 0, to, maxWait = 0.45 } = {}) {
+  const c = CLIP[name]; to = to ?? clipEnd(name);
+  const segs = []; let cur = from;
+  const w0 = c.marks.filter((m) => m.label === 'wait0'), w1 = c.marks.filter((m) => m.label === 'wait1');
+  w0.forEach((a, i) => {
+    const b = w1[i]; if (!b || a.t < cur || b.t > to || b.t - a.t <= maxWait) return;
+    segs.push([cur, a.t, 1]); segs.push([a.t, b.t, (b.t - a.t) / maxWait]); cur = b.t;
+  });
+  segs.push([cur, to, 1]);
+  const total = segs.reduce((s, [a, b, k]) => s + (b - a) / k, 0);
+  return {
+    total,
+    at(u) { for (const [a, b, k] of segs) { const d = (b - a) / k; if (u <= d) return a + Math.max(0, u) * k; u -= d; } return to; },
+    inv(t) { let u = 0; for (const [a, b, k] of segs) { if (t <= b) return u + Math.max(0, t - a) / k; u += (b - a) / k; } return u; },
+  };
+}
+/** Clip time for scene time L: the edit played from `lead`, in real time, or faster (up to `fastest`) if the scene is shorter. */
+function playhead(ed, L, D, { lead = 0.3, tail = 0.5, fastest = 1.6 } = {}) {
+  const rate = clamp(ed.total / Math.max(D - lead - tail, 0.5), 1, fastest);
+  return ed.at(clamp((L - lead) * rate, 0, ed.total));
+}
+
+// the phone: 372 px of screen for the app's 390, the bottom 14 px (where the web app's tab
+// labels are cut by the window's edge) left off
+const PH = { s: 372 / 390, w: 372, h: 792, bezel: 14 };
+function phone(cls, x, y, clip) {
+  const inner = have(clip) ? `<img alt=""><div class="dot"></div>` : `<div class="pending">footage pending<br>${clip}</div>`;
+  return `<div class="phone ${cls}" data-clip="${clip}" style="left:${x}px;top:${y}px;width:${PH.w + 2 * PH.bezel}px;height:${PH.h + 2 * PH.bezel}px">
+    <div class="screen" style="left:${PH.bezel}px;top:${PH.bezel}px;width:${PH.w}px;height:${PH.h}px">${inner}</div></div>`;
+}
+function drawDot(dot, c, i, x, y, s) {
+  if (!dot) return;
+  const [mx, my, down] = c.frames[i].m, a = c.active[i];
+  dot.style.opacity = a * (down ? 1 : 0.7);
+  dot.style.transform = `translate(${(x + mx * s).toFixed(1)}px, ${(y + my * s).toFixed(1)}px) scale(${down ? 0.82 : 1})`;
+}
+/** Put the clip's frame at its own time t in the phone. */
+function playPhone(n, cls, t) {
+  const p = q(n, `.${cls}`), name = p.dataset.clip;
+  if (!have(name)) return null;
+  const c = CLIP[name], i = frameAt(name, t), img = q(p, 'img');
+  frame(img, `${F.base}/${c.dir}/${c.frames[i].file}`);
+  img.style.width = `${PH.w}px`;
+  drawDot(q(p, '.dot'), c, i, 0, 0, PH.s);
+  return c.frames[i];
+}
+// a lens: part of the same frame, larger, with that part outlined where it is
+const LENS = { w: 640, h: 432 };
+function lens(cls, clip, x, y, w = LENS.w, h = LENS.h, tag = 'THE SAME SCREEN, CLOSER') {
+  const inner = have(clip) ? `<img alt=""><div class="dot"></div>` : `<div class="pending">footage pending<br>${clip}</div>`;
+  return `<div class="lens ${cls}" data-clip="${clip}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="lv">${inner}</div><span class="tag">${tag}</span></div>`;
+}
+/**
+ * Show the region [rx, ry, rw] (CSS px of the page filmed) of the clip's frame at t in the lens,
+ * and outline it inside `host` (the phone's screen or a window's view), drawn at `hs` px per px.
+ */
+function playLens(n, cls, host, t, [rx, ry, rw], opacity = 1, hs = PH.s, hy = 0) {
+  const e = q(n, `.${cls}`), name = e.dataset.clip;
+  if (!have(name)) return;
+  const c = CLIP[name], i = frameAt(name, t), img = q(e, 'img'), s = e.clientWidth / rw, rh = e.clientHeight / s;
+  frame(img, `${F.base}/${c.dir}/${c.frames[i].file}`);
+  img.style.width = `${c.w}px`;
+  img.style.transform = `translate(${(-rx * s).toFixed(2)}px, ${(-ry * s).toFixed(2)}px) scale(${s.toFixed(4)})`;
+  drawDot(q(e, '.dot'), c, i, -rx * s, -ry * s, s);
+  e.style.opacity = opacity; e.style.transform = `translateY(${((1 - opacity) * 18).toFixed(2)}px)`;
+  const h = q(n, host);
+  let z = q(h, '.zone');
+  if (!z) { z = el('<div class="zone"></div>'); h.append(z); }
+  z.style.left = `${rx * hs - 3}px`; z.style.top = `${(ry - hy) * hs - 3}px`; z.style.width = `${rw * hs + 6}px`; z.style.height = `${rh * hs + 6}px`;
+  z.style.opacity = opacity * 0.9;
+}
+/** Seconds into scene n when `phrase` is spoken, judged by its place in its caption cue. */
+function wordAt(scene, phrase, d = null) {
+  const l = T.lines.find((x) => x.scene === scene);
+  if (!l) return d;
+  for (const c of T.cues.filter((x) => x.n === l.n)) {
+    const i = c.text.toLowerCase().indexOf(phrase.toLowerCase());
+    if (i >= 0) return c.start + (Math.min(c.end, l.end) - c.start) * (i / c.text.length) - l.from;
+  }
+  return d;
+}
+
+// the website: a window 1210 wide onto the 1040x640 page, through a camera [cx, cy, cw]
+const WIN = { x: 650, y: 92, w: 1210, tb: 48 };
+function win(cls, clip, url, { x = WIN.x, y = WIN.y, w = WIN.w } = {}) {
+  const c = CLIP[clip], h = Math.round(w * (c ? c.h / c.w : 640 / 1040));
+  const inner = c ? `<img alt=""><div class="dot light"></div>` : `<div class="pending">footage pending<br>${clip}</div>`;
+  return `<div class="win ${cls}" data-clip="${clip}" style="left:${x}px;top:${y}px;width:${w}px"><div class="tb"><i></i><i></i><i></i><span class="url">${url}</span></div>
+    <div class="view" style="width:${w}px;height:${h}px">${inner}</div></div>`;
+}
+function camAt(keys, k) {
+  if (k <= keys[0][0]) return keys[0].slice(1);
+  for (let i = 1; i < keys.length; i++) {
+    if (k <= keys[i][0]) {
+      const a = keys[i - 1], b = keys[i], p = ease((k - a[0]) / Math.max(b[0] - a[0], 1e-6));
+      return [1, 2, 3].map((j) => a[j] + (b[j] - a[j]) * p);
+    }
+  }
+  return keys.at(-1).slice(1);
+}
+function playWin(n, cls, t, [cx, cy, cw], over = 0) {
+  const p = q(n, `.${cls}`), name = p.dataset.clip;
+  if (!have(name)) return null;
+  const c = CLIP[name], v = q(p, '.view'), w = v.clientWidth, h = v.clientHeight, s = w / cw, ch = h / s;
+  cx = cw >= c.w ? c.w / 2 : clamp(cx, cw / 2, c.w - cw / 2);
+  cy = ch >= c.h + over ? c.h / 2 : clamp(cy, ch / 2, c.h + over - ch / 2);
+  const x0 = cx - cw / 2, y0 = cy - ch / 2, i = frameAt(name, t), img = q(v, 'img');
+  frame(img, `${F.base}/${c.dir}/${c.frames[i].file}`);
+  img.style.width = `${c.w}px`;
+  img.style.transform = `translate(${(-x0 * s).toFixed(2)}px, ${(-y0 * s).toFixed(2)}px) scale(${s.toFixed(4)})`;
+  drawDot(q(v, '.dot'), c, i, -x0 * s, -y0 * s, s);
+  return c.frames[i];
+}
+/** Seconds into `scene` when its i-th caption cue starts (d if it has no such cue). */
+const cueStart = (scene, i, d = 0) => { const l = T.lines.find((x) => x.scene === scene), c = l && T.cues.filter((x) => x.n === l.n)[i]; return c ? c.start - l.from : d; };
+const fact = (clip, path, d) => { let v = CLIP[clip]?.facts; for (const k of path.split('.')) v = v?.[k]; return v ?? d; };
+
+const PX = 190, PY = 78;       // the phone's corner in the phone scenes
+const CX = 720, CW = 1120;     // the words beside it
+const SCENE = {};
+
+// 1. intro: one right swipe; the balance drops by a nickel
+SCENE.intro = {
+  make: () => `
+    ${phone('p', 1180, PY, 'swipe1')}
+    <div class="col" style="left:150px;top:250px;width:960px">
+      <div class="kick a0">Micro-giving on Cashu ecash</div>
+      <div class="a1" style="font:900 176px/.95 var(--sans);letter-spacing:-.045em">Give<span style="color:var(--coral)">Swipe</span></div>
+      <p class="lede a2" style="margin-top:34px;font-size:52px;color:var(--ink);font-weight:700;letter-spacing:-.02em">Swipe right to give a nickel.</p>
+      <div class="a3" style="margin-top:44px;display:flex;gap:18px;align-items:center;font:700 34px/1 var(--mono)">
+        <span style="color:var(--muted);font:700 20px/1 var(--sans);letter-spacing:.14em">BALANCE</span>
+        <span class="was">${esc(fact('swipe1', 'before', '$2.99'))}</span><span class="arrow">→</span>
+        <span class="now" style="color:var(--green)">${esc(fact('swipe1', 'after', '$2.94'))}</span>
+        <span class="now" style="padding:8px 14px;border-radius:999px;background:#eaf5ee;color:var(--green);font:800 24px/1 var(--sans)">5¢ to ${esc(fact('swipe1', 'first', 'the charity'))}</span>
+      </div>
+    </div>`,
+  draw(L, D, n) {
+    show(q(n, '.a0'), L, 0.1); show(q(n, '.a1'), L, 0.2, 0.6, 26); show(q(n, '.a2'), L, 0.9);
+    if (!have('swipe1')) return;
+    const ed = edit('swipe1'), gave = mark('swipe1', 'gave');
+    // the swipe lands on "swipe right", at the speed it was made
+    const lead = clamp(cueStart('intro', 1, 2.3) + 0.9 - mark('swipe1', 'down'), 0.2, Math.max(0.2, D - ed.total - 0.1));
+    const t = playhead(ed, L, D, { lead, tail: 0.1, fastest: 1 });
+    playPhone(n, 'p', t);
+    show(q(n, '.a3'), L, 1.3);
+    qa(n, '.now').forEach((e) => { e.style.opacity = clamp((t - gave) / 0.25); });
+    q(n, '.a3 .arrow').style.opacity = clamp((t - gave) / 0.25);
+  },
+};
+
+// 2. card: a nickel next to what a card charge costs
+SCENE.card = {
+  make: () => `
+    <div class="col" style="left:210px;top:170px;width:1500px">
+      <div class="kick">Why not a card?</div>
+      <h2>A 5¢ gift can’t ride a card network.</h2>
+    </div>
+    <div class="col" style="left:210px;top:470px;width:1500px">
+      <div class="r1" style="display:flex;align-items:center;gap:26px;height:96px">
+        <div style="width:230px;font:800 22px/1 var(--sans);letter-spacing:.14em;color:var(--muted)">THE GIFT</div>
+        <div class="bar1" style="height:74px;border-radius:14px;background:var(--green);width:0"></div>
+        <div class="v1" style="font:900 60px/1 var(--sans);letter-spacing:-.02em;color:var(--green)">5¢</div>
+      </div>
+      <div class="r2" style="display:flex;align-items:center;gap:26px;height:96px;margin-top:26px">
+        <div style="width:230px;font:800 22px/1 var(--sans);letter-spacing:.14em;color:var(--muted)">THE CARD FEE</div>
+        <div class="bar2" style="height:74px;border-radius:14px;background:var(--coral);width:0"></div>
+        <div class="v2" style="font:900 60px/1 var(--sans);letter-spacing:-.02em;color:var(--coral);white-space:nowrap">≈ 30¢ <span style="font-size:34px;font-weight:800">+ a percentage</span></div>
+      </div>
+      <p class="fine n1" style="margin:22px 0 0 256px">A typical online card charge costs about 30¢ plus a few percent, whatever its size.</p>
+      <div class="punch" style="margin-top:56px;font:900 76px/1 var(--sans);letter-spacing:-.03em">The fee is <span style="color:var(--coral)">bigger than the gift.</span></div>
+    </div>`,
+  draw(L, D, n) {
+    const U = 26; // px per cent
+    show(q(n, '.r1'), L, 0.5);
+    q(n, '.bar1').style.width = `${5 * U * out3((L - 0.6) / 0.5)}px`;
+    show(q(n, '.r2'), L, 1.5);
+    q(n, '.bar2').style.width = `${30 * U * ease((L - 1.6) / 1.5)}px`;
+    q(n, '.v2').style.opacity = clamp((L - 2.4) / 0.5);
+    show(q(n, '.n1'), L, 2.8);
+    show(q(n, '.punch'), L, Math.max(3.2, cueStart('card', 1, 3.6) - 0.1), 0.5, 22);
+  },
+};
+
+// 3. lightning: one payment per swipe is a thousand payments for a thousand swipes
+SCENE.lightning = {
+  make: () => `
+    <div class="col" style="left:210px;top:150px;width:1500px">
+      <div class="kick">Why not Lightning for every swipe?</div>
+      <h2>1,000 swipes would be <em>1,000 payments.</em></h2>
+    </div>
+    <canvas class="grid" width="2600" height="700" style="position:absolute;left:210px;top:420px;width:1300px;height:350px"></canvas>
+    <div class="col side" style="left:1560px;top:420px;width:300px">
+      <div style="font:800 18px/1 var(--sans);letter-spacing:.14em;color:var(--muted)">INVOICES PAID</div>
+      <div class="count" style="margin-top:10px;font:900 84px/1 var(--mono);letter-spacing:-.04em;color:var(--coral)">0</div>
+      <div style="margin-top:6px;font:700 24px/1.2 var(--sans);color:var(--muted)">of 1,000</div>
+    </div>
+    <div class="col steps" style="left:210px;top:800px;width:1500px;display:flex;gap:16px;align-items:center;font:700 29px/1 var(--sans)">
+      <span>each swipe:</span>
+      <span class="node st">an invoice</span><span class="arrow">→</span><span class="node st">a route</span><span class="arrow">→</span><span class="node st">a wait</span><span class="arrow">→</span><span class="node st" style="border-color:var(--coral);color:var(--coral)">a fee</span>
+    </div>`,
+  draw(L, D, n) {
+    const c = q(n, '.grid'), g = c.getContext('2d'), cols = 50, rows = 20, cell = 52, sz = 40;
+    // slow at first, one invoice after another, then the count runs away
+    const p = clamp((L - 0.6) / Math.max(D - 1.3, 1)), filled = Math.min(1000, Math.floor(1000 * Math.pow(p, 2.6) + Math.min(p * D * 2.2, 6)));
+    g.clearRect(0, 0, c.width, c.height);
+    for (let i = 0; i < cols * rows; i++) {
+      const x = (i % cols) * cell, y = Math.floor(i / cols) * (c.height / rows);
+      g.fillStyle = i < filled ? '#e2553d' : i === filled ? '#f2a99b' : '#ebe3d6';
+      g.beginPath(); g.roundRect(x, y, sz, c.height / rows - 9, 7); g.fill();
+    }
+    q(n, '.count').textContent = filled.toLocaleString('en-US');
+    show(q(n, '.side'), L, 0.5);
+    qa(n, '.steps > *').forEach((e, i) => show(e, L, 1.0 + i * 0.13));
+  },
+};
+
+// 4. ecash: the money is kept as ecash, in one pool
+const PROOFS = [2048, 1024, 256, 8, 4, 1, 512, 128, 64, 32, 16, 2];
+SCENE.ecash = {
+  make: () => `
+    <div class="col" style="left:0;top:150px;width:1920px;text-align:center">
+      <div class="kick">So</div>
+      <h2 style="font-size:96px;line-height:1.02">GiveSwipe keeps the money<br>as <em>Cashu ecash.</em></h2>
+    </div>
+    <div class="pool" style="position:absolute;left:460px;top:520px;width:1000px;height:300px;border-radius:40px;border:4px solid var(--ink);background:#fff;box-shadow:0 24px 60px rgba(29,26,22,.1)">
+      <div style="position:absolute;left:36px;top:-17px;padding:6px 16px;border-radius:999px;background:var(--ink);color:var(--paper);font:800 19px/1 var(--sans);letter-spacing:.14em">ONE POOL · ECASH PROOFS FROM THE MINT</div>
+      ${PROOFS.map((v, i) => `<div class="proof" style="position:absolute;left:${52 + (i % 6) * 152}px;top:${66 + Math.floor(i / 6) * 104}px;width:132px;height:80px;border-radius:16px;border:3px solid var(--coral);background:var(--blush);display:flex;align-items:center;justify-content:center;gap:8px;font:800 30px/1 var(--mono);color:#b3361f">${v}<span style="font:700 16px/1 var(--sans);letter-spacing:.06em">sat</span></div>`).join('')}
+    </div>
+    ${(() => { const p = (fact('settle', 'before', []).find((x) => /ecash pool/.test(x[1])) ?? null), m = p && /\((\d+) proofs?\)/.exec(p[1]);
+      return p && m ? `<p class="fine pn" style="position:absolute;left:0;top:846px;width:1920px;text-align:center;font-size:23px">The demo server’s pool when this was filmed: ${esc(p[0])} in ${m[1]} proofs, at ${esc((fact('ecash', 'mint', '') || '').replace(/^https?:\/\//, '') || 'a test mint')}.</p>` : ''; })()}`,
+  draw(L, D, n) {
+    show(q(n, '.pn'), L, 2.0);
+    show(q(n, '.pool'), L, 0.5, 0.5, 24);
+    qa(n, '.proof').forEach((e, i) => { const p = out3((L - 0.9 - i * 0.09) / 0.4); e.style.opacity = p; e.style.transform = `translateY(${(1 - p) * -40}px) scale(${0.8 + 0.2 * p})`; });
+  },
+};
+
+// 5. swap: a token goes in the box and the server swaps it at the mint (NUT-03)
+SCENE.swap = {
+  make: () => `
+    ${phone('p', PX, PY, 'ecash')}
+    <div class="col" style="left:${CX}px;top:112px;width:${CW}px">
+      <div class="kick box">NUT-03 · swap</div>
+      <h2 style="font-size:64px">Paste an ecash token.<br>It is swapped <em>at the mint, at once.</em></h2>
+    </div>
+    ${lens('z', 'ecash', CX, 344)}
+    <div class="col vflow f" style="left:${CX + LENS.w + 44}px;top:344px;width:420px">
+      <div class="node n1">your token<small>ecash proofs</small></div><span class="arrow">↓</span>
+      <div class="node mint n2">the mint swaps them<small>${esc((fact('ecash', 'mint', '') || 'the mint').replace(/^https?:\/\//, ''))} (a test mint)</small></div><span class="arrow">↓</span>
+      <div class="node pool n3">new proofs<small>in GiveSwipe’s pool</small></div>
+    </div>
+    <p class="lede l1 col" style="left:${CX}px;top:800px;width:${CW}px">The old proofs are spent in the swap, so the token <b>can’t be spent twice.</b></p>
+    <p class="fine l0 col" style="left:${CX}px;top:852px;width:${CW}px;font-size:21px">Here the demo’s “Get test ecash” button puts a real token from the test mint in the box.</p>`,
+  draw(L, D, n) {
+    qa(n, '.f > *').forEach((e, i) => show(e, L, 0.8 + i * 0.16));
+    const twice = wordAt('swap', "so it can't", D - 2.2) - 0.25;
+    show(q(n, '.l1'), L, twice); show(q(n, '.l0'), L, 1.4);
+    if (!have('ecash')) return;
+    const from = 0.6, ed = edit('ecash', { from, maxWait: 0.6 });
+    const lead = clamp(wordAt('swap', 'Paste', 2.2) - ed.inv(mark('ecash', 'tap-faucet')), 0.2, 3);
+    const t = playhead(ed, L, D, { lead, tail: 1.2 });
+    playPhone(n, 'p', t);
+    const at = fact('ecash', 'at.box', { x: 14, y: 346 });
+    playLens(n, 'z', '.p .screen', t, [14, at.y, 362], rise(L, 0.5, 0.5));
+    q(n, '.n2').style.boxShadow = t >= mark('ecash', 'tap-add') ? '0 0 0 6px rgba(226,85,61,.18)' : 'none';
+    q(n, '.n3').style.boxShadow = t >= mark('ecash', 'added') ? '0 0 0 6px rgba(31,122,77,.18)' : 'none';
+  },
+};
+
+// 6. invoice: or the mint issues a Lightning invoice (NUT-04)
+SCENE.invoice = {
+  make: () => `
+    ${phone('p', PX, PY, 'invoice')}
+    <div class="col" style="left:${CX}px;top:112px;width:${CW}px">
+      <div class="kick box">NUT-04 · mint quote</div>
+      <h2 style="font-size:64px">Or pay a Lightning invoice<br>that <em>the mint itself issues.</em></h2>
+    </div>
+    ${lens('z', 'invoice', CX, 344)}
+    <div class="col vflow f" style="left:${CX + LENS.w + 44}px;top:344px;width:420px">
+      <div class="node n1">the mint’s invoice<small>${esc(fact('invoice', 'title', 'Pay $1.00').replace(/^Pay /, '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(\S+) (.*)$/, '$2 for $1'))}</small></div><span class="arrow">↓</span>
+      <div class="node mint n2">it is paid<small>this test mint pays it by itself</small></div><span class="arrow">↓</span>
+      <div class="node pool n3">the mint issues ecash<small>into GiveSwipe’s pool</small></div>
+    </div>
+    <p class="lede l1 col" style="left:${CX}px;top:806px;width:${CW}px">On a test mint the invoice pays itself after a few seconds. <b>No real money moves.</b></p>`,
+  draw(L, D, n) {
+    qa(n, '.f > *').forEach((e, i) => show(e, L, 0.6 + i * 0.14));
+    show(q(n, '.l1'), L, 1.6);
+    if (!have('invoice')) return;
+    const from = Math.max(0, mark('invoice', 'tap-amount') - 0.9), to = Math.min(clipEnd('invoice'), mark('invoice', 'paid') + 1.5);
+    const ed = edit('invoice', { from, to, maxWait: 0.7 });
+    const t = playhead(ed, L, D, { lead: 0.15, tail: 0.6, fastest: 1.35 });
+    playPhone(n, 'p', t);
+    const at = fact('invoice', 'at.box', { x: 14, y: 558 });
+    playLens(n, 'z', '.p .screen', t, [14, at.y, 362], rise(L, 0.4, 0.5));
+    q(n, '.n1').style.boxShadow = t >= mark('invoice', 'invoice') ? '0 0 0 6px rgba(29,26,22,.1)' : 'none';
+    q(n, '.n2').style.boxShadow = t >= mark('invoice', 'paid') ? '0 0 0 6px rgba(226,85,61,.18)' : 'none';
+    q(n, '.n3').style.boxShadow = t >= mark('invoice', 'paid') ? '0 0 0 6px rgba(31,122,77,.18)' : 'none';
+  },
+};
+
+// 7. ledger: every swipe is a line in a ledger
+SCENE.ledger = {
+  make: () => {
+    const gifts = CLIP.swipes?.gifts ?? [];
+    return `
+    ${phone('p', PX, PY, 'swipes')}
+    <div class="col" style="left:${CX}px;top:130px;width:${CW}px">
+      <div class="kick">After that</div>
+      <h2>Every swipe is <em>one line in a ledger.</em></h2>
+      <div class="ledger lg" style="margin-top:8px">
+        <div class="head"><span>LEDGER</span><span>DONOR BALANCE</span></div>
+        ${gifts.map((g) => `<div class="row"><span class="amt">+5¢</span><span>${esc(g.name)}</span><span class="bal">${esc(g.now)}</span></div>`).join('')}
+      </div>
+      <div class="tags" style="margin-top:26px;display:flex;gap:14px;font:800 30px/1 var(--sans)">
+        <span class="node" style="border-color:var(--green);color:var(--green)">Instant</span>
+        <span class="node" style="border-color:var(--green);color:var(--green)">No fee per swipe</span>
+        <span class="node">no mint call, no Lightning payment</span>
+      </div>
+    </div>`;
+  },
+  draw(L, D, n) {
+    show(q(n, '.lg'), L, 0.4);
+    if (!have('swipes')) return;
+    const gifts = CLIP.swipes.gifts ?? [];
+    // never faster than it was swiped: play from the start, and stop where the scene ends
+    const lead = 0.25, t = clamp(L - lead + 0.25, 0, clipEnd('swipes'));
+    playPhone(n, 'p', t);
+    qa(n, '.ledger .row').forEach((e, i) => { const p = out3((t - gifts[i].t) / 0.3); e.style.opacity = p; e.style.transform = `translateX(${(1 - p) * -18}px)`; });
+    qa(n, '.tags > *').forEach((e, i) => show(e, L, Math.max(2.2, cueStart('ledger', 1, 3.5) - 0.1) + i * 0.25));
+  },
+};
+
+// 8. verify: the applicant's status page, with the three ways to prove a domain
+SCENE.verify = {
+  make: () => {
+    const dom = (fact('status', 'text', []).find((x) => /^Verify /.test(x)) ?? 'Verify the domain').replace(/^Verify /, '');
+    return `
+    ${win('w', 'status', `<b>${esc(F.host.status)}</b>/status?id=…`)}
+    <div class="col" style="left:70px;top:112px;width:540px">
+      <div class="kick">Before a charity is listed</div>
+      <h2 style="font-size:60px">It proves it controls <em>its domain.</em></h2>
+      <div class="chips" style="margin-top:2px">
+        <div class="chip c1"><u>1</u>a DNS TXT record</div>
+        <div class="chip c2"><u>2</u>a file under <code>/.well-known</code></div>
+        <div class="chip c3"><u>3</u>a meta tag on its home page</div>
+      </div>
+      <p class="fine l1" style="margin-top:20px;font-size:22px">An admin can’t approve an application until its domain verifies. Shown: a made-up applicant, ${esc(dom)}.</p>
+    </div>
+    <div class="badge" style="position:absolute;left:70px;top:742px;width:540px;height:138px;border-radius:20px;overflow:hidden;background:#222;box-shadow:0 16px 40px rgba(29,26,22,.2)">
+      <img alt="" style="position:absolute;left:0;top:0;transform-origin:0 0">
+      <div style="position:absolute;right:14px;bottom:12px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.92);font:800 15px/1 var(--sans);letter-spacing:.1em;color:var(--green)">ON EVERY CARD</div>
+    </div>`;
+  },
+  draw(L, D, n) {
+    [1, 2, 3].forEach((i) => show(q(n, `.c${i}`), L, 0.5 + i * 0.18));
+    show(q(n, '.l1'), L, 1.6);
+    const said = [wordAt('verify', 'a DNS record', D * 0.55), wordAt('verify', 'a file', D * 0.7), wordAt('verify', 'a meta tag', D * 0.82)];
+    [1, 2, 3].forEach((i) => q(n, `.c${i}`).classList.toggle('on', L >= said[i - 1] - 0.1));
+    if (have('status')) {
+      const opt = mark('status', 'options', 2), bot = mark('status', 'bottom', 5);
+      // the top of the page, then down to the three options as they are named
+      const ed = edit('status', { to: Math.min(clipEnd('status'), opt + 2.0) });
+      const lead = clamp(said[0] - 0.9 - ed.inv(opt), 0.2, D);
+      const t = playhead(ed, L, D, { lead, tail: 0.5 });
+      playWin(n, 'w', t, camAt([[0, 520, 320, 1040], [0.9, 540, 300, 800], [opt, 540, 330, 800], [bot, 540, 330, 800]], Math.max(t, L * 0.8)));
+    }
+    // the verified line on a card, from the deck footage
+    const b = q(n, '.badge');
+    show(b, L, 1.2, 0.5, 18);
+    if (have('swipe1')) {
+      const c = CLIP.swipe1, img = q(b, 'img'), s = 1.5;
+      frame(img, `${F.base}/${c.dir}/${c.frames[Math.min(20, c.frames.length - 1)].file}`);
+      img.style.width = `${c.w}px`;
+      img.style.transform = `translate(${-22 * s}px, ${-426 * s}px) scale(${s})`;
+    }
+  },
+};
+
+// 9. melt: the admin runs settlement; one Lightning payment for the batch (NUT-05, NUT-08)
+SCENE.melt = {
+  make: () => {
+    const before = fact('settle', 'rowsBefore', []).map((r) => r.join('|')), rows = fact('settle', 'rows', []);
+    const row = rows.find((r) => !before.includes(r.join('|')) && /sent/.test(r[5] ?? '')) ?? rows.find((r) => !before.includes(r.join('|'))) ?? [];
+    const pool = (tiles) => (tiles ?? []).find((x) => /ecash pool/.test(x[1]));
+    const b = pool(fact('settle', 'before')), a = pool(fact('settle', 'after'));
+    const [sats, fee] = (row[4] ?? '').match(/[\d,]+/g) ?? [];
+    const num = (x) => +String(x ?? '').replace(/[^\d]/g, '');
+    const sum = b && a && num(b[0]) - num(a[0]) === num(sats) + num(fee) ? ` <span style="white-space:nowrap">(${esc(sats)} paid + ${esc(fee)} fee)</span>` : '';
+    // whose swipes: this phone's (its "Where it went") and, if the batch is larger, other donors'
+    const who = (row[1] ?? '').split(' / ')[0], went = fact('went', 'rows', []), wi = went.indexOf(who);
+    const mine = wi >= 0 ? +(/^(\d+) swipe/.exec(went[wi + 1] ?? '')?.[1] ?? 0) : 0, all = num(row[2]);
+    const swipes = mine && all > mine ? `${all} swipes (${mine} from this phone, ${all - mine} from ${all - mine === 1 ? 'another donor' : 'other donors'})` : `${esc(row[2])} swipes`;
+    return `
+    ${win('w', 'settle', `<b>${esc(F.host.settle)}</b>/admin`)}
+    ${lens('zr', 'settle', WIN.x + 55, WIN.y + WIN.tb + 614, 1100, 132, 'THE NEW ROW, CLOSER')}
+    <div class="col" style="left:70px;top:112px;width:540px">
+      <div class="kick box">NUT-05 melt · NUT-08 change</div>
+      <h2 style="font-size:58px">One Lightning payment <em>for the whole batch.</em></h2>
+      <p class="lede l1" style="font-size:26px">The pool melts ecash at the mint, and the mint pays the charity’s Lightning Address. Unused fee reserve comes back as change.</p>
+      <div class="quote qd" style="margin-top:22px;font-size:25px;width:540px"><small>this payout, on the admin page</small>
+        ${row.length ? `${esc(who)}<br>${swipes} · ${esc(row[3])} · ${esc(sats)} sats · <b>${esc((row[5] ?? '').split(' / ')[0])}</b>` : 'one payout per charity'}
+      </div>
+      ${b && a && b[0] !== a[0] ? `<p class="fine pl" style="margin-top:14px;font-size:22px">ecash pool: ${esc(b[0])} → <b style="color:var(--ink)">${esc(a[0])}</b>${sum}</p>` : ''}
+      <p class="fine l2" style="margin-top:12px;font-size:20px">In this demo the charities’ wallets are stand-ins that get their invoices from the test mint, so the melt is a real one.</p>
+    </div>`;
+  },
+  draw(L, D, n) {
+    show(q(n, '.l1'), L, 0.8); show(q(n, '.l2'), L, 1.6);
+    if (!have('settle')) return;
+    const c = CLIP.settle, at = c.facts.at ?? {}, done = mark('settle', 'settled', 4);
+    // "the pool melts ecash at the mint": the button is pressed; the row is there for "and sends one Lightning payment"
+    const ed = edit('settle', { maxWait: 1.3 });
+    const lead = clamp(wordAt('melt', 'the pool melts', 2.4) + 0.5 - ed.inv(mark('settle', 'tap-settle', 3.6)), 0.2, 3);
+    const t = playhead(ed, L, D, { lead, tail: 1.6, fastest: 1.3 });
+    // the whole page; once the payout is there, its row closer (without the date), just under it
+    // (over any older payouts). If that is too near the foot of the page, the page moves up to make room.
+    const row = at.row ?? { x: 47, y: 443, w: 946, h: 62 };
+    const ws = WIN.w / c.w, e = q(n, '.zr'), top = row.y + row.h + 12;
+    const over = Math.max(0, top + (e.clientHeight + 14) / ws - c.h), up = over * ease((t - done - 0.2) / 0.6);
+    playWin(n, 'w', t, [c.w / 2, c.h / 2 + up, c.w], over);
+    e.style.top = `${WIN.y + WIN.tb + (top - over) * ws}px`;
+    playLens(n, 'zr', '.w .view', Math.max(t, done + 0.1), [296, row.y - 8, 644], clamp((t - done - 0.7) / 0.4), ws, up);
+    const a = clamp((t - done) / 0.3);
+    for (const x of [q(n, '.qd'), q(n, '.pl')]) if (x) { x.style.opacity = a; x.style.transform = `translateY(${(1 - a) * 14}px)`; }
+  },
+};
+
+// 10. delivered: the donor's Giving tab, "Where it went"
+SCENE.delivered = {
+  make: () => {
+    const rows = fact('went', 'rows', []);
+    const i = rows.findIndex((x) => /delivered/.test(x) && !/ 0¢ delivered/.test(x));
+    const who = i > 0 ? rows[i - 1] : 'The charity', what = i > 0 ? rows[i] : 'swipes delivered';
+    return `
+    ${phone('p', PX, PY, 'went')}
+    <div class="col" style="left:${CX}px;top:112px;width:${CW}px">
+      <div class="kick">For the donor</div>
+      <h2 style="font-size:64px">Many nickels. <em>One payment.</em><br>And a record of <i>what was delivered.</i></h2>
+    </div>
+    ${lens('z', 'went', CX, 344)}
+    <div class="col" style="left:${CX + LENS.w + 44}px;top:344px;width:420px">
+      <div class="quote qd" style="width:420px"><small>“Where it went”</small>${esc(who)}<br>${esc(what)}</div>
+      <p class="fine l1" style="margin-top:22px;font-size:23px">Gifts to the other charities wait in the ledger until each total reaches the payout minimum (25¢ on this demo server).</p>
+    </div>`;
+  },
+  draw(L, D, n) {
+    if (have('went')) {
+      const ed = edit('went'), t = playhead(ed, L, D, { lead: 0.2, tail: 1.0 });
+      playPhone(n, 'p', t);
+      const rows = mark('went', 'rows', 2), a = clamp((t - rows + 0.3) / 0.4);
+      const at = fact('went', 'at.box', { x: 14, y: 340 });
+      playLens(n, 'z', '.p .screen', Math.max(t, rows), [14, at.y, 362], a);
+      const e = q(n, '.qd'); e.style.opacity = clamp((t - rows) / 0.3); e.style.transform = `translateY(${(1 - clamp((t - rows) / 0.3)) * 14}px)`;
+    }
+    show(q(n, '.l1'), L, Math.min(D - 1.5, 3.2));
+  },
+};
+
+// 11. open: open source, built this November
+SCENE.open = {
+  make: () => `
+    <div class="col" style="left:0;top:250px;width:1920px;text-align:center">
+      <div class="kick a0">Built in November 2026 for Nut November</div>
+      <h2 class="a1" style="font-size:120px;margin-bottom:34px">Open source.</h2>
+      <div class="a2" style="display:inline-flex;align-items:center;gap:22px;padding:22px 34px;border-radius:22px;background:var(--ink);color:var(--paper);font:700 46px/1 var(--mono);letter-spacing:-.02em">github.com/CarterCole/giveswipe
+        <span style="padding:8px 14px;border-radius:10px;background:var(--paper);color:var(--ink);font:800 24px/1 var(--sans);letter-spacing:.08em">MIT</span></div>
+      <div class="a3" style="margin-top:44px;display:flex;justify-content:center;gap:14px;font:700 27px/1 var(--sans)">
+        <span class="node">Expo app, iOS and web</span><span class="node">Node server</span><span class="node">Cashu NUT-03 · 04 · 05 · 07 · 08 · 09 · 13</span><span class="node" style="border-color:var(--coral);color:var(--coral)">#NutNovember</span>
+      </div>
+    </div>`,
+  draw(L, D, n) { show(q(n, '.a0'), L, 0.15); show(q(n, '.a1'), L, 0.3, 0.6, 24); show(q(n, '.a2'), L, 0.9); qa(n, '.a3 > *').forEach((e, i) => show(e, L, 1.5 + i * 0.14)); },
+};
+
+// 12. live: the landing page, where the demo lives
+SCENE.live = {
+  make: () => `
+    ${win('w', 'landing', `<b>giveswipe.cartercole.net</b>`)}
+    <div class="col" style="left:70px;top:150px;width:540px">
+      <div class="kick">Try it</div>
+      <h2 style="font-size:66px">The live demo is <em>on a test mint.</em></h2>
+      <p class="lede l1" style="font-size:29px">Test sats and made-up charities: nothing here is real money.</p>
+      <div class="l2" style="margin-top:34px;font:800 39px/1.1 var(--sans);letter-spacing:-.02em;color:var(--coral)">giveswipe.<wbr>cartercole.net</div>
+    </div>`,
+  draw(L, D, n) {
+    show(q(n, '.l1'), L, 0.8); show(q(n, '.l2'), L, 1.3);
+    if (!have('landing')) return;
+    const ed = edit('landing'), t = playhead(ed, L, D, { lead: 0.2, tail: 0.3, fastest: 1.5 });
+    playWin(n, 'w', t, [520, 320, 1040]);
+  },
+};
+
+// 13. end
+SCENE.end = {
+  make: () => `
+    <div class="col" style="left:0;top:230px;width:1920px;text-align:center">
+      <div class="a1" style="font:900 200px/.95 var(--sans);letter-spacing:-.045em">Give<span style="color:var(--coral)">Swipe</span></div>
+      <div class="a2" style="margin-top:30px;font:800 64px/1 var(--sans);letter-spacing:-.02em">Swipe right.</div>
+      <div class="a3" style="margin-top:58px;display:flex;justify-content:center;gap:20px;font:700 38px/1 var(--mono);letter-spacing:-.02em">
+        <span style="padding:18px 26px;border-radius:18px;background:var(--ink);color:var(--paper)">github.com/CarterCole/giveswipe</span>
+        <span style="padding:18px 26px;border-radius:18px;background:var(--coral);color:#fff">giveswipe.cartercole.net</span>
+      </div>
+      <div class="a4 fine" style="margin-top:34px;font-size:25px">#NutNovember · MIT · the demo runs on a test mint, with made-up charities</div>
+    </div>`,
+  draw(L, D, n) { show(q(n, '.a1'), L, 0.15, 0.6, 26); show(q(n, '.a2'), L, 0.6); show(q(n, '.a3'), L, 1.0); show(q(n, '.a4'), L, 1.4); },
+};
+
+// --- the film -------------------------------------------------------------------------------
+const SCENES = T.lines.map((l) => {
+  const def = SCENE[l.scene];
+  if (!def) throw new Error(`film.html has no scene ${l.scene}`);
+  const node = el(`<div class="scene" data-scene="${l.scene}">${def.make()}</div>`);
+  document.getElementById('scenes').append(node);
+  return { ...l, def, node };
+});
+const caption = document.getElementById('caption');
+const BARE = new Set(['intro', 'end']); // the scenes that carry the name themselves
+
+async function render(t) {
+  decoded.length = 0;
+  let top = null;
+  for (const s of SCENES) {
+    const shown = t >= s.from - XF / 2 && t < s.until + XF / 2;
+    if (!shown) { s.node.style.opacity = 0; s.node.style.visibility = 'hidden'; continue; }
+    s.node.style.visibility = 'visible';
+    const o = Math.min(s.n === 1 ? 1 : clamp((t - (s.from - XF / 2)) / XF), s.n === SCENES.length ? 1 : clamp((s.until + XF / 2 - t) / XF));
+    s.node.style.opacity = o;
+    if (!top || o > top.o) top = { s, o };
+    s.def.draw(t - s.from, s.until - s.from, s.node);
+  }
+  document.getElementById('mark').style.opacity = top && BARE.has(top.s.scene) ? 0 : 1;
+  const c = T.cues.find((x) => t >= x.start && t < x.end);
+  caption.innerHTML = c && !F.noCaptions ? `<div>${esc(c.rows.join('\n'))}</div>` : '';
+  document.getElementById('fade').style.opacity = Math.max(clamp(1 - t / 0.35), clamp((t - (DURATION - 0.45)) / 0.45));
+  await Promise.all(decoded);
+}
+// the poster: scene 1 as the card is pulled right, the GIVE stamp showing
+let posterAt = 4;
+if (have('swipe1')) {
+  const l = T.lines.find((x) => x.scene === 'intro') ?? T.lines[0], D = l.until - l.from, ed = edit('swipe1');
+  const lead = clamp(cueStart('intro', 1, 2.3) + 0.9 - mark('swipe1', 'down'), 0.2, Math.max(0.2, D - ed.total - 0.1));
+  // ... when the card has been pulled far enough that the stamp is solid, and not so far that it leaves the screen
+  const f = CLIP.swipe1.frames, i0 = frameAt('swipe1', mark('swipe1', 'down')), x0 = f[i0].m[0];
+  const hit = f.find((x, i) => i > i0 && x.m[2] === 1 && x.m[0] - x0 >= 132);
+  posterAt = l.from + lead + (hit ? hit.t : mark('swipe1', 'up') - 0.3);
+}
+window.FILM = { FPS, DURATION, render, posterAt };
+</script>
+</body>
+</html>

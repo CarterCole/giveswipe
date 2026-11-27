@@ -144,6 +144,7 @@ rsync -az \
   --exclude=/.expo \
   --exclude=/dist \
   --exclude=/backend \
+  --exclude=/video \
   --exclude=/.claude \
   --exclude='*.db' \
   --exclude='*.db-shm' \

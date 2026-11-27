@@ -1,0 +1,13 @@
+This is Give Swipe. Swipe right on a cause, and you just gave it a nickel.
+A five cent gift can't exist on a card network. The fee is bigger than the gift.
+Even on Lightning, paying an invoice for every single swipe is too slow, and it costs too much.
+So Give Swipe keeps the money as Cashu e-cash.
+You top up once. Paste an e-cash token, and the server swaps it at the mint right away, so it can't be spent twice.
+Or pay a Lightning invoice that the mint itself issues.
+After that, every swipe is just a line in a ledger. It's instant, and it's free.
+Every charity here has proved it controls its own domain, with a D N S record, a file, or a meta tag.
+When a charity's swipes add up, the pool melts e-cash at the mint, and sends one Lightning payment for the whole batch.
+Hundreds of nickels. One payment. And you can see exactly what was delivered.
+It's open source, and it was built this November, for Nut November.
+Try the live demo, on a test mint, at give swipe dot carter cole dot net.
+The code is on GitHub. Go swipe right.
