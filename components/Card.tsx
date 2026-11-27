@@ -34,6 +34,11 @@ export const Card = ({ charity, donationLabel }: CardProps) => {
             <LinearGradient colors={['transparent', 'rgba(0,0,0,0.85)']} style={styles.gradient}>
                 {charity.category ? <Text style={styles.category}>{charity.category.replace('-', ' ')}</Text> : null}
                 <Text style={styles.name}>{charity.name}</Text>
+                {charity.verifiedDomain ? (
+                    <Text style={styles.domain} accessibilityLabel={`Verified website ${charity.verifiedDomain}`}>
+                        ✓ {charity.verifiedDomain}
+                    </Text>
+                ) : null}
                 <Text style={styles.mission} numberOfLines={5}>
                     {charity.mission}
                 </Text>
@@ -91,6 +96,12 @@ const styles = StyleSheet.create({
         color: 'white',
         fontSize: 30,
         fontWeight: 'bold',
+    },
+    domain: {
+        color: '#9be7b8',
+        fontSize: 14,
+        fontWeight: '600',
+        marginTop: 2,
     },
     mission: {
         color: 'white',

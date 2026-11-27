@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { Charity, CharityTotal, Summary, Topup } from '@/types';
+import type { AppConfig, Charity, CharityTotal, Summary, Topup } from '@/types';
 
 // iOS simulator and web reach the dev server on localhost. On an Android
 // emulator use http://10.0.2.2:8787; on a phone use your computer's LAN IP.
@@ -72,6 +72,7 @@ export type DonationResult = { id: string; status: 'accepted' | 'duplicate' | 'r
 
 export const api = {
     health: () => request<{ ok: boolean; rail: string }>('GET', '/api/health'),
+    config: () => request<AppConfig>('GET', '/api/config'),
     charities: () => request<{ charities: Charity[] }>('GET', '/api/charities').then((r) => r.charities),
     me: (token: string) => request<Summary>('GET', '/api/me', token),
     donate: (token: string, donations: { id: string; charityId: string; cents: number }[]) =>
@@ -80,6 +81,9 @@ export const api = {
         request<{ charities: CharityTotal[] }>('GET', '/api/donations', token).then((r) => r.charities),
     createTopup: (token: string, cents: number) => request<Topup>('POST', '/api/topups', token, { cents }),
     checkTopup: (token: string, id: string) => request<Topup>('GET', `/api/topups/${id}`, token),
+    /** Hand a Cashu token to the platform; it is redeemed at the mint and credited. */
+    redeemEcash: (token: string, ecash: string) =>
+        request<Topup & { feeSats: number }>('POST', '/api/topups/ecash', token, { token: ecash }),
     devPayTopup: (id: string) => request('POST', `/api/dev/topups/${id}/pay`),
 };
 

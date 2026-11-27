@@ -3,7 +3,17 @@ import { useGiving } from '@/lib/giving';
 import type { CharityTotal, Topup } from '@/types';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+    Linking,
+    Pressable,
+    RefreshControl,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+} from 'react-native';
 
 const AMOUNTS = [100, 500, 1000];
 
@@ -14,6 +24,9 @@ export default function GivingScreen() {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState<string | null>(null);
     const [devRail, setDevRail] = useState(false);
+    const [ecashMint, setEcashMint] = useState<string | null>(null);
+    const [ecash, setEcash] = useState('');
+    const [ecashDone, setEcashDone] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         if (!g.token) return;
@@ -30,8 +43,11 @@ export default function GivingScreen() {
     );
 
     useEffect(() => {
-        api.health()
-            .then((h) => setDevRail(h.rail === 'mock'))
+        api.config()
+            .then((c) => {
+                setDevRail(c.rail === 'mock');
+                setEcashMint(c.ecash?.mint ?? null);
+            })
             .catch(() => {});
     }, []);
 
@@ -61,6 +77,26 @@ export default function GivingScreen() {
         }
     };
 
+    const redeem = async () => {
+        if (!g.token || !ecash.trim()) return;
+        setBusy(true);
+        setErr(null);
+        setEcashDone(null);
+        try {
+            const t = await api.redeemEcash(g.token, ecash.trim());
+            setEcash('');
+            setEcashDone(
+                `Added ${formatCents(t.cents)} from ${t.sats.toLocaleString()} sats of ecash` +
+                    (t.feeSats > 0 ? ` (mint fee ${t.feeSats} sats).` : '.'),
+            );
+            await g.refresh();
+        } catch (e) {
+            setErr((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const s = g.summary;
     return (
         <SafeAreaView style={styles.container}>
@@ -77,6 +113,33 @@ export default function GivingScreen() {
                 </Text>
 
                 <Text style={styles.h2}>Add funds</Text>
+                {ecashMint && (
+                    <View style={[styles.card, styles.ecashCard]}>
+                        <Text style={styles.cardTitle}>Pay with Cashu ecash</Text>
+                        <Text style={styles.small}>
+                            Paste a Cashu token from {ecashMint}. GiveSwipe redeems it at the mint straight away, so it can&apos;t
+                            be spent twice, and your balance goes up by what it&apos;s worth.
+                        </Text>
+                        <TextInput
+                            style={styles.tokenInput}
+                            value={ecash}
+                            onChangeText={setEcash}
+                            placeholder="cashuB…"
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            multiline
+                            accessibilityLabel="Cashu token"
+                        />
+                        <Pressable
+                            style={[styles.button, (!ecash.trim() || busy) && styles.disabled]}
+                            disabled={!ecash.trim() || busy}
+                            onPress={redeem}>
+                            <Text style={styles.buttonText}>{busy ? 'Redeeming…' : 'Add ecash'}</Text>
+                        </Pressable>
+                        {ecashDone && <Text style={styles.ok}>{ecashDone}</Text>}
+                    </View>
+                )}
+                {ecashMint && <Text style={styles.h3}>Or pay a Lightning invoice</Text>}
                 {topup && topup.status === 'pending' ? (
                     <View style={styles.card}>
                         <Text style={styles.cardTitle}>
@@ -99,7 +162,11 @@ export default function GivingScreen() {
                                 <Text style={[styles.buttonText, { color: '#6b645b' }]}>Simulate payment (dev)</Text>
                             </Pressable>
                         )}
-                        <Text style={styles.small}>Waiting for payment…</Text>
+                        <Text style={styles.small}>
+                            {ecashMint
+                                ? 'Waiting for payment… The Cashu mint issued this invoice; once paid it becomes ecash in the donation pool.'
+                                : 'Waiting for payment…'}
+                        </Text>
                     </View>
                 ) : (
                     <>
@@ -153,6 +220,20 @@ const styles = StyleSheet.create({
     scroll: { padding: 20, paddingBottom: 48 },
     h1: { fontSize: 30, fontWeight: '800', color: '#1d1a16', marginBottom: 16 },
     h2: { fontSize: 20, fontWeight: '800', color: '#1d1a16', marginTop: 28, marginBottom: 12 },
+    h3: { fontSize: 15, fontWeight: '700', color: '#6b645b', marginTop: 18, marginBottom: 10 },
+    ecashCard: { borderWidth: 1, borderColor: '#e2553d' },
+    tokenInput: {
+        minHeight: 64,
+        borderWidth: 1,
+        borderColor: '#e7e0d5',
+        borderRadius: 10,
+        padding: 10,
+        fontFamily: 'Menlo',
+        fontSize: 12,
+        color: '#1d1a16',
+        backgroundColor: '#fff',
+    },
+    disabled: { opacity: 0.5 },
     stats: { flexDirection: 'row', gap: 10, marginBottom: 12 },
     stat: { flex: 1, backgroundColor: '#fbf8f3', borderRadius: 14, padding: 12 },
     statValue: { fontSize: 20, fontWeight: '800', color: '#1d1a16' },

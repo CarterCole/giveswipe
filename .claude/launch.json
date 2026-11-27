@@ -15,6 +15,23 @@
       "port": 8787
     },
     {
+      "name": "giveswipe-server-cashu",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--disable-warning=ExperimentalWarning",
+        "server/src/main.ts"
+      ],
+      "env": {
+        "ADMIN_TOKEN": "dev-admin",
+        "DB_PATH": "server/dev-cashu.db",
+        "CASHU_MINT_URL": "http://localhost:3338",
+        "DEV_TEST_DOMAINS": "1",
+        "PRICE_URL": "https://mempool.space/api/v1/prices",
+        "PORT": "8788"
+      },
+      "port": 8788
+    },
+    {
       "name": "giveswipe-app",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

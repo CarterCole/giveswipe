@@ -5,6 +5,17 @@ export interface Charity {
     website: string;
     category: string | null;
     imageUrl: string | null;
+    /** The website domain this charity has proved it controls. */
+    verifiedDomain: string | null;
+}
+
+export interface AppConfig {
+    rail: string;
+    /** Set when donors can top up by pasting Cashu ecash from this mint. */
+    ecash: { mint: string } | null;
+    maxDonationCents: number;
+    minTopupCents: number;
+    maxTopupCents: number;
 }
 
 export interface Summary {
@@ -18,6 +29,7 @@ export interface Summary {
 
 export interface Topup {
     id: string;
+    method: 'lightning' | 'ecash';
     cents: number;
     sats: number;
     bolt11: string;

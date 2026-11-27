@@ -77,10 +77,15 @@ async function refresh() {
       [money(L.pendingCents), "waiting for payout"],
       [money(L.settledCents), "delivered"],
       [money(L.donorBalancesCents), "donor balances"],
+      ...(stats.pool && !stats.pool.error
+        ? [[`${stats.pool.unspentSats.toLocaleString()} sats`, `ecash pool (${stats.pool.proofs} proofs)`]]
+        : []),
     ].map(([v, label]) => el("div", { class: "stat" }, el("b", {}, String(v)), el("span", {}, label))),
   );
   const alerts = [];
   if (!L.balanced) alerts.push(el("div", { class: "notice bad" }, "Ledger does not balance: top-ups ≠ balances + donations. Investigate before the next payout."));
+  if (stats.pool?.error) alerts.push(el("div", { class: "notice bad" }, `Could not reach the Cashu mint: ${stats.pool.error}`));
+  if (stats.pool?.pendingSats) alerts.push(el("div", { class: "notice warn" }, `${stats.pool.pendingSats} sats of ecash are still pending in a melt. The mint has not said how it ended.`));
   if (L.unknownPayouts) alerts.push(el("div", { class: "notice warn" }, `${L.unknownPayouts} payout(s) have an unknown outcome. Check the pool wallet, then mark each one sent or failed under Payouts.`));
   $("alerts").replaceChildren(...alerts);
   for (const b of document.querySelectorAll("[data-tab]")) {
@@ -110,7 +115,7 @@ function charityCard(ch) {
   const msg = el("div", { class: "small muted" });
   const act = (decision) => async (e) => {
     e.target.disabled = true;
-    msg.textContent = decision === "approve" ? "Re-checking Lightning Address…" : "Saving…";
+    msg.textContent = decision === "approve" ? "Re-checking domain and Lightning Address…" : "Saving…";
     try {
       await api("POST", `/api/admin/charities/${ch.id}/review`, { decision, note: note.value });
       await refresh();
@@ -119,14 +124,39 @@ function charityCard(ch) {
       e.target.disabled = false;
     }
   };
+  const recheck = async (e) => {
+    e.target.disabled = true;
+    msg.textContent = "Checking DNS, /.well-known and the home page…";
+    try {
+      const r = await api("POST", `/api/admin/charities/${ch.id}/verify-domain`);
+      msg.textContent = r.check.verified ? `Verified by ${r.check.method}.` : "Not verified.";
+      await render();
+    } catch (err) {
+      msg.textContent = err.message;
+      e.target.disabled = false;
+    }
+  };
   const buttons = [];
-  if (ch.status !== "approved") buttons.push(el("button", { class: "btn ok small", type: "button", onclick: act("approve") }, "Approve"));
+  if (ch.status !== "approved") {
+    const approve = el("button", { class: "btn ok small", type: "button", onclick: act("approve") }, "Approve");
+    if (!ch.domainVerified) {
+      approve.disabled = true;
+      approve.title = "The charity has to verify its domain first";
+    }
+    buttons.push(approve);
+  }
+  buttons.push(el("button", { class: "btn ghost small", type: "button", onclick: recheck }, "Re-check domain"));
   if (ch.status === "pending") buttons.push(el("button", { class: "btn bad small", type: "button", onclick: act("reject") }, "Reject"));
   if (ch.status === "approved") buttons.push(el("button", { class: "btn bad small", type: "button", onclick: act("suspend") }, "Suspend"));
 
   const sats = (m) => (m ? `${Math.ceil(m / 1000).toLocaleString()} sats` : "?");
   const website = el("a", { href: ch.website, target: "_blank", rel: "noopener noreferrer" }, ch.website);
+  const METHODS = { dns: "DNS TXT record", file: "/.well-known file", meta: "meta tag", dev: "dev (*.test)" };
+  const domain = ch.domainVerified
+    ? el("span", {}, el("span", { class: "pill approved" }, "verified"), ` ${ch.domain} by ${METHODS[ch.domainMethod] ?? ch.domainMethod}, ${when(ch.domainVerifiedAt)}`)
+    : el("span", {}, el("span", { class: "pill pending" }, "unverified"), ` ${ch.domain ?? "?"}`, ch.domainError ? el("div", { class: "small muted" }, ch.domainError) : null);
   const rows = [
+    ["Domain", domain],
     ["Lightning", ch.lightningAddress],
     ["Wallet limits", `${sats(ch.lnMinSendableMsat)} to ${sats(ch.lnMaxSendableMsat)}`],
     ["Website", website],

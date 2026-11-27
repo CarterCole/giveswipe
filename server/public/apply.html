@@ -14,7 +14,7 @@
     </header>
 
     <h1>Apply to be listed</h1>
-    <p class="muted">Applications go into a review queue. Before an application is accepted, we confirm that your Lightning Address can receive payments.</p>
+    <p class="muted">Applications go into a review queue. Before an application is accepted, we confirm that your Lightning Address can receive payments. After you apply, you prove you control your website's domain with a DNS record, a file or a meta tag. We can't approve you until it verifies.</p>
 
     <form id="apply" novalidate>
       <div class="field">
@@ -27,7 +27,7 @@
       </div>
       <div class="row2">
         <div class="field">
-          <label for="website">Website</label>
+          <label for="website">Website <span class="hint">You'll verify this domain.</span></label>
           <input id="website" name="website" required placeholder="https://example.org" inputmode="url">
         </div>
         <div class="field">
@@ -61,7 +61,8 @@
 
     <div id="done" class="hidden stack">
       <div class="notice ok">Your application is in the review queue.</div>
-      <p><strong>Save this link.</strong> Use it to check your application's status. We can't show it to you again.</p>
+      <p><strong>Next: verify your domain.</strong> Open the link below. It shows the DNS record, file or meta tag to publish and a button to check it.</p>
+      <p><strong>Save this link.</strong> Use it to verify your domain and check your application's status. We can't show it to you again.</p>
       <p><a id="statusLink" href="#"></a></p>
       <button class="btn ghost small" id="copy" type="button">Copy link</button>
     </div>

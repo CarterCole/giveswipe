@@ -16,9 +16,11 @@ const stuck = db
 if (stuck) console.warn(`[giveswipe] ${stuck} payout(s) need review in /admin (status unknown)`);
 
 const realResolver = makeResolver();
-// On the mock rail, addresses at *.test resolve without touching the network.
+// On the mock rail (or with DEV_TEST_DOMAINS=1, e.g. against a local FakeWallet
+// mint), addresses at *.test resolve without touching the network.
+const devTestDomains = config.rail === "mock" || process.env.DEV_TEST_DOMAINS === "1";
 const resolve: Resolver =
-  config.rail === "mock"
+  devTestDomains
     ? async (raw) => {
         const { address, domain } = normalizeLightningAddress(raw);
         if (!domain.endsWith(".test")) return realResolver(raw);
@@ -29,10 +31,10 @@ const resolve: Resolver =
 // Same for charity websites at *.test: they verify without any lookup.
 const realVerifier = makeDomainVerifier();
 const verifyDomain: DomainVerifier =
-  config.rail === "mock"
+  devTestDomains
     ? async (domain, website, token) =>
         domain.endsWith(".test")
-          ? { verified: true, method: "dev", attempts: [{ method: "dev", where: domain, result: "*.test verifies on the mock rail" }] }
+          ? { verified: true, method: "dev", attempts: [{ method: "dev", where: domain, result: "*.test verifies in dev mode" }] }
           : realVerifier(domain, website, token)
     : realVerifier;
 
