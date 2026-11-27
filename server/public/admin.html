@@ -37,7 +37,8 @@
       <section id="list" class="stack"></section>
       <section id="payouts" class="hidden stack">
         <div><button class="btn small" id="settle" type="button">Run settlement now</button>
-          <span class="muted small" id="settleMsg"></span></div>
+          <button class="btn ghost small hidden" id="restore" type="button" title="Asks the mint again for ecash it signed for the pool that was never stored">Restore pool from seed</button>
+          <span class="muted small" id="settleMsg" role="status"></span></div>
         <div class="table-wrap"><table>
           <thead><tr><th>When</th><th>Charity</th><th>Swipes</th><th>Amount</th><th>Sats (fee)</th><th>Status</th><th></th></tr></thead>
           <tbody id="payoutRows"></tbody>

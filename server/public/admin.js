@@ -88,6 +88,8 @@ async function refresh() {
   if (stats.pool?.pendingSats) alerts.push(el("div", { class: "notice warn" }, `${stats.pool.pendingSats} sats of ecash are still pending in a melt. The mint has not said how it ended.`));
   if (L.unknownPayouts) alerts.push(el("div", { class: "notice warn" }, `${L.unknownPayouts} payout(s) have an unknown outcome. Check the pool wallet, then mark each one sent or failed under Payouts.`));
   $("alerts").replaceChildren(...alerts);
+  // Only an ecash pool has anything to restore.
+  $("restore").classList.toggle("hidden", !stats.pool || Boolean(stats.pool.error));
   for (const b of document.querySelectorAll("[data-tab]")) {
     const n = b.dataset.tab === "pending" ? c.pending : null;
     b.textContent = b.textContent.replace(/ \(\d+\)$/, "") + (n ? ` (${n})` : "");
@@ -219,6 +221,22 @@ $("settle").onclick = async (e) => {
   try {
     const r = await api("POST", "/api/admin/settle", {});
     $("settleMsg").textContent = r.skipped ? "A settlement run is already in progress." : `${r.payouts.length} payout(s) attempted.`;
+    await refresh();
+  } catch (err) {
+    $("settleMsg").textContent = err.message;
+  } finally {
+    e.target.disabled = false;
+  }
+};
+
+$("restore").onclick = async (e) => {
+  e.target.disabled = true;
+  $("settleMsg").textContent = "Asking the mint…";
+  try {
+    const r = await api("POST", "/api/admin/pool/restore", {});
+    $("settleMsg").textContent = r.proofs
+      ? `Restored ${r.sats.toLocaleString()} sats in ${r.proofs} proof(s) that were never stored.`
+      : "Nothing to restore: the pool holds everything the mint signed for it.";
     await refresh();
   } catch (err) {
     $("settleMsg").textContent = err.message;
