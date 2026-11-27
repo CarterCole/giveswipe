@@ -11,7 +11,14 @@ import { Ledger } from "./ledger.ts";
 import { MockRail, type Rail } from "./rails.ts";
 
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
-const PAGES = { "/": "index.html", "/apply": "apply.html", "/status": "status.html", "/admin": "admin.html" };
+const PAGES = {
+  "/": "index.html",
+  "/apply": "apply.html",
+  "/status": "status.html",
+  "/admin": "admin.html",
+  "/privacy": "privacy.html",
+  "/support": "support.html",
+};
 
 const bearer = (req: Req) => {
   const h = String(req.headers.authorization ?? "");

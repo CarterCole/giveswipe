@@ -85,7 +85,13 @@ export default function GivingScreen() {
                         <Text style={styles.invoice} selectable numberOfLines={3}>
                             {topup.bolt11}
                         </Text>
-                        <Pressable style={styles.button} onPress={() => Linking.openURL(`lightning:${topup.bolt11}`)}>
+                        <Pressable
+                            style={styles.button}
+                            onPress={() =>
+                                Linking.openURL(`lightning:${topup.bolt11}`).catch(() =>
+                                    setErr('No Lightning wallet found on this device. Copy the invoice above into your wallet.'),
+                                )
+                            }>
                             <Text style={styles.buttonText}>Open in Lightning wallet</Text>
                         </Pressable>
                         {devRail && (
