@@ -388,12 +388,14 @@ export class Ledger {
 
   /**
    * The payment definitely did not happen: return its donations to the pending
-   * pool. If this charity's last payout failed for the same reason, that row
-   * stands for this attempt too, so a payout that can't go out doesn't add a
-   * row on every run. Returns the id of the row that records the failure.
+   * pool. If this charity's last payout failed for the same reason, this row
+   * takes its place, so a payout that can't go out doesn't add a row on every
+   * run and the one row always shows the latest attempt's figures. An attempt
+   * an admin had to settle keeps its own row. Returns the id of the failed row.
    */
   release(payoutId: string, error: string): string {
     return tx(this.db, () => {
+      const was: any = this.db.prepare(`SELECT status, charity_id FROM payouts WHERE id = ?`).get(payoutId);
       const changed = this.db
         .prepare(`UPDATE payouts SET status = 'failed', error = ?, completed_at = ? WHERE id = ? AND status IN ('sending', 'unknown')`)
         .run(error, now(), payoutId).changes;
@@ -401,17 +403,19 @@ export class Ledger {
       this.db
         .prepare(`UPDATE donations SET status = 'pending', payout_id = NULL WHERE payout_id = ?`)
         .run(payoutId);
+      // "unknown" reached the wallet with an uncertain outcome. That record is
+      // the one to have if the payment turns out to have gone through after all.
+      if (was.status !== "sending") return payoutId;
       const before: any = this.db
         .prepare(
-          `SELECT id, status, error FROM payouts
-           WHERE charity_id = (SELECT charity_id FROM payouts WHERE id = ?) AND id != ?
+          `SELECT id, status, error FROM payouts WHERE charity_id = ? AND id != ?
            ORDER BY created_at DESC, rowid DESC LIMIT 1`,
         )
-        .get(payoutId, payoutId);
+        .get(was.charity_id, payoutId);
+      // A failed payout holds no donations (they went back to pending), so
+      // nothing points at the older row.
       if (before?.status === "failed" && before.error === error) {
-        this.db.prepare(`DELETE FROM payouts WHERE id = ?`).run(payoutId);
-        this.db.prepare(`UPDATE payouts SET completed_at = ? WHERE id = ?`).run(now(), before.id);
-        return before.id as string;
+        this.db.prepare(`DELETE FROM payouts WHERE id = ?`).run(before.id);
       }
       return payoutId;
     });

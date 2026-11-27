@@ -116,8 +116,9 @@ describe("cashu rail against a real mint", { skip: mintUp ? false : `no mint at 
     const before = rail.balanceSats();
     const r = await rail.payLightningAddress("give@charity.example", 1234, "GiveSwipe: 10 donations");
     assert.ok(r.ref);
-    assert.ok(r.feeSats >= 0 && r.feeSats < 20, `fee ${r.feeSats}`);
-    assert.equal(rail.balanceSats(), before - 1234 - r.feeSats);
+    const fee = r.feeSats ?? -1;
+    assert.ok(fee >= 0 && fee < 20, `fee ${r.feeSats}`);
+    assert.equal(rail.balanceSats(), before - 1234 - fee);
     // The charity's invoice really got paid by the mint.
     const q = await charityWallet.checkMintQuoteBolt11(charityQuotes.at(-1)!);
     assert.notEqual(q.state, MintQuoteState.UNPAID);
@@ -210,7 +211,7 @@ describe("ecash the mint signed but the pool never heard about", { skip: mintUp 
     // What came back is real ecash: it pays a charity.
     const paid = await restarted.payLightningAddress("give@charity.example", 100, "GiveSwipe: 2 donations");
     assert.ok(paid.ref);
-    assert.equal(restarted.balanceSats(), back.sats - 100 - paid.feeSats);
+    assert.equal(restarted.balanceSats(), back.sats - 100 - (paid.feeSats ?? -1));
   });
 
   test("a payout whose answer is lost is still booked as paid, and its change comes back", async () => {
@@ -219,11 +220,87 @@ describe("ecash the mint signed but the pool never heard about", { skip: mintUp 
     const before = rail.balanceSats();
     await loseTheAnswerOf(rail, "meltProofsBolt11");
     const paid = await rail.payLightningAddress("give@charity.example", 300, "GiveSwipe: 6 donations");
-    assert.ok(paid.feeSats >= 0 && paid.feeSats <= 5, `fee ${paid.feeSats}: larger means the change was lost`);
-    assert.equal(rail.balanceSats(), before - 300 - paid.feeSats);
+    const fee = paid.feeSats ?? -1;
+    assert.ok(fee >= 0 && fee <= 5, `fee ${paid.feeSats}: larger means the change was lost`);
+    assert.equal(rail.balanceSats(), before - 300 - fee);
     const pool = await rail.poolStatus();
     assert.equal(pool.pendingSats, 0);
     assert.equal(pool.unspentSats, rail.balanceSats());
+  });
+});
+
+describe("two things asking the mint at once", { skip: mintUp ? false : `no mint at ${MINT}` }, () => {
+  let donor: Awaited<ReturnType<typeof donorWallet>>;
+  const newRail = () => new CashuRail({ mintUrl: MINT, db: openDb(":memory:"), resolve, price: async () => RATE, fetchImpl: lnurlFetch });
+
+  before(async () => {
+    await charityWallet.loadMint();
+    donor = await donorWallet();
+    await donor.fund(3000);
+  });
+
+  test("a restore of everything that reaches a lost swap first does not cost the donor the credit", async () => {
+    const rail = newRail();
+    const token = await donor.token(500);
+    // The mint does the swap, the answer is lost, and before this operation
+    // asks about its own counters a restore of everything stores its proofs.
+    const w: any = await rail.wallet();
+    const real = w.receive.bind(w);
+    w.receive = async (...args: unknown[]) => {
+      w.receive = real;
+      await real(...args);
+      const back = await rail.restoreFromSeed();
+      assert.ok(back.sats >= 495, `the other restore stored ${back.sats}`);
+      throw new Error("socket hang up");
+    };
+    const got = await rail.receiveEcash(token);
+    assert.ok(got.sats >= 495 && got.sats <= 500, `credited ${got.sats}`);
+    assert.equal(rail.balanceSats(), got.sats, "and the pool holds that ecash once");
+  });
+
+  test("a payout whose change can't be asked for is booked with no fee, not a guessed one", async () => {
+    const rail = newRail();
+    await rail.receiveEcash(await donor.token(1000));
+    const before = rail.balanceSats();
+    const w: any = await rail.wallet();
+    const melt = w.meltProofsBolt11.bind(w);
+    const restore = w.restore.bind(w);
+    w.meltProofsBolt11 = async (...args: unknown[]) => {
+      w.meltProofsBolt11 = melt;
+      await melt(...args);
+      // The answer is lost, and the mint can't be reached for the change either.
+      w.restore = async () => {
+        w.restore = restore;
+        throw new Error("mint unreachable");
+      };
+      throw new Error("socket hang up");
+    };
+    const paid = await rail.payLightningAddress("give@charity.example", 300, "GiveSwipe: 6 donations");
+    assert.ok(paid.ref, "the payment is still booked as made");
+    assert.equal(paid.feeSats, null, "everything left over is not the fee");
+    // The change was signed for the pool, so the next restore brings it in.
+    const back = await rail.restoreFromSeed();
+    assert.ok(back.sats > 0, "the change came back");
+    const cost = before - rail.balanceSats() - 300;
+    assert.ok(cost >= 0 && cost <= 5, `the payout really cost ${cost} sats in fees`);
+  });
+
+  test("the pool's status leaves a payout in flight alone", async () => {
+    const rail = newRail();
+    await rail.receiveEcash(await donor.token(600));
+    const w: any = await rail.wallet();
+    const melt = w.meltProofsBolt11.bind(w);
+    let during: Awaited<ReturnType<CashuRail["poolStatus"]>> | undefined;
+    w.meltProofsBolt11 = async (...args: unknown[]) => {
+      w.meltProofsBolt11 = melt;
+      // The melt has not reached the mint yet, so the mint still calls these
+      // proofs unspent. They are set aside for this payout all the same.
+      during = await rail.poolStatus();
+      return melt(...args);
+    };
+    await rail.payLightningAddress("give@charity.example", 200, "GiveSwipe: 4 donations");
+    assert.ok(during && during.pendingSats >= 200, `mid-payout the status showed ${during?.pendingSats} sats pending`);
+    assert.equal((await rail.poolStatus()).pendingSats, 0, "and nothing is pending once it is paid");
   });
 });
 

@@ -17,13 +17,19 @@ export default function HomeScreen() {
     }, [g.notice, g.clearNotice]);
 
     // Coming back to this tab picks up charities approved in the meantime.
+    // `refresh` is a new function once the donor's token is known. Kept in a
+    // ref, that change doesn't count as coming back to the tab.
     const { token, refresh } = g;
+    const latestRefresh = useRef(refresh);
+    useEffect(() => {
+        latestRefresh.current = refresh;
+    }, [refresh]);
     const firstFocus = useRef(true);
     useFocusEffect(
         useCallback(() => {
             if (firstFocus.current) firstFocus.current = false;
-            else refresh();
-        }, [refresh]),
+            else latestRefresh.current();
+        }, []),
     );
 
     const label = formatCents(g.donationCents);

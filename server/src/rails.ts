@@ -12,7 +12,8 @@ import type { Resolver } from "./lnaddress.ts";
 import { makePriceFeed, NwcRail } from "./nwc-rail.ts";
 
 export type Invoice = { id: string; bolt11: string; sats: number };
-export type PaymentResult = { ref: string; feeSats: number };
+/** `feeSats` is null when the payment went through but what it cost is not known. */
+export type PaymentResult = { ref: string; feeSats: number | null };
 export type EcashReceipt = { sats: number; feeSats: number };
 export type PoolStatus = {
   mint: string;

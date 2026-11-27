@@ -26,7 +26,7 @@ Out: one melt (NUT-05) pays the charity's Lightning Address for the whole batch.
 
 So the pool derives every output from a seed (NUT-13) and saves the counter first. If an answer is lost mid-swap, mid-mint or mid-melt, it asks again (NUT-09). Tests cut the answer off.""",
 """Charities apply with a Lightning Address that has to resolve. Then they prove they control their website's domain: a DNS TXT record, a file under /.well-known, or a meta tag on the home page. No verified domain, no approval. Their card in the app shows the domain.""",
-"""Status, in a nutshell: it has never moved real sats, and the demo charities are made up. It runs on test mints: Nutshell in the tests, cdk-mintd on the public testnut. {TESTS} tests, 14 against a real mint. The pool is custodial: you trust the platform and its mint.""",
+"""Status, in a nutshell: it has never moved real sats, and the demo charities are made up. It runs on test mints: Nutshell in the tests, cdk-mintd on the public testnut. {TESTS} tests, 17 against a real mint. The pool is custodial: you trust the platform and its mint.""",
 f"""Built this month with Claude Code as my coding agent. Only the Expo starter template is older. It's my first Cashu project.
 
 Code, tests and a one-command Docker demo, MIT licensed:
@@ -67,7 +67,7 @@ The pool can't lose ecash to a dropped connection. Every output it asks the mint
 
 Charities apply on the website with a Lightning Address that has to resolve. Then they prove they control their website's domain with a DNS TXT record, a file under /.well-known, or a meta tag on the home page. An admin can't approve a charity until its domain verifies, and the app shows the verified domain on the charity's card.
 
-Honest status: it has never moved real sats, and the charities in the demo are made up. It runs on test mints: Nutshell in the tests and cdk-mintd on the public testnut. {{TESTS}} tests pass, 14 of them against a real mint. The pool is custodial, so donors trust the platform and the one mint it uses. Getting the iOS app through App Review is an open question.
+Honest status: it has never moved real sats, and the charities in the demo are made up. It runs on test mints: Nutshell in the tests and cdk-mintd on the public testnut. {{TESTS}} tests pass, 17 of them against a real mint. The pool is custodial, so donors trust the platform and the one mint it uses. Getting the iOS app through App Review is an open question.
 
 Only the Expo starter template is older than this month. Everything else was written in November, working with Claude Code as my coding agent. It's my first Cashu project. MIT licensed.
 

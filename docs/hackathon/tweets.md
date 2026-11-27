@@ -56,7 +56,7 @@ Charities apply with a Lightning Address that has to resolve. Then they prove th
 **Post 6 of 7** (261/270)
 
 ```text
-Status, in a nutshell: it has never moved real sats, and the demo charities are made up. It runs on test mints: Nutshell in the tests, cdk-mintd on the public testnut. 83 tests, 14 against a real mint. The pool is custodial: you trust the platform and its mint.
+Status, in a nutshell: it has never moved real sats, and the demo charities are made up. It runs on test mints: Nutshell in the tests, cdk-mintd on the public testnut. 89 tests, 17 against a real mint. The pool is custodial: you trust the platform and its mint.
 ```
 
 **Post 7 of 7** (266/270)
@@ -106,7 +106,7 @@ The pool can't lose ecash to a dropped connection. Every output it asks the mint
 
 Charities apply on the website with a Lightning Address that has to resolve. Then they prove they control their website's domain with a DNS TXT record, a file under /.well-known, or a meta tag on the home page. An admin can't approve a charity until its domain verifies, and the app shows the verified domain on the charity's card.
 
-Honest status: it has never moved real sats, and the charities in the demo are made up. It runs on test mints: Nutshell in the tests and cdk-mintd on the public testnut. 83 tests pass, 14 of them against a real mint. The pool is custodial, so donors trust the platform and the one mint it uses. Getting the iOS app through App Review is an open question.
+Honest status: it has never moved real sats, and the charities in the demo are made up. It runs on test mints: Nutshell in the tests and cdk-mintd on the public testnut. 89 tests pass, 17 of them against a real mint. The pool is custodial, so donors trust the platform and the one mint it uses. Getting the iOS app through App Review is an open question.
 
 Only the Expo starter template is older than this month. Everything else was written in November, working with Claude Code as my coding agent. It's my first Cashu project. MIT licensed.
 

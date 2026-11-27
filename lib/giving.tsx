@@ -43,12 +43,23 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
     const [notice, setNotice] = useState<string | null>(null);
     const queueRef = useRef<Queued[]>([]);
     const sending = useRef(false);
+    // Counts the batches the server has taken, so a balance that was read
+    // before one of them is not shown after it.
+    const flushed = useRef(0);
 
     const refresh = useCallback(async () => {
         try {
             const t = token ?? (await ensureToken());
             if (!token) setToken(t);
-            const [list, me, cfg] = await Promise.all([api.charities(), api.me(t), api.config().catch(() => null)]);
+            let seen = flushed.current;
+            const [list, first, cfg] = await Promise.all([api.charities(), api.me(t), api.config().catch(() => null)]);
+            // Swipes sent while this was on its way made that balance out of date:
+            // showing it would hand the donor their nickels back. Read it again.
+            let me = first;
+            while (flushed.current !== seen) {
+                seen = flushed.current;
+                me = await api.me(t);
+            }
             setCharities(list);
             setSummary(me);
             if (cfg) setConfig(cfg);
@@ -69,6 +80,7 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
         const batch = queueRef.current.slice(0, 200);
         try {
             const { results, balanceCents } = await api.donate(token, batch);
+            flushed.current += 1;
             const done = new Set(results.map((r) => r.id));
             queueRef.current = queueRef.current.filter((q) => !done.has(q.id));
             setQueued(queueRef.current);

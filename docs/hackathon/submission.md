@@ -51,7 +51,7 @@ GiveSwipe is a donation app for gifts too small for a card. Donors swipe right o
 
 Charities apply on the website. Each gives a Lightning Address that must resolve, then proves it controls its website's domain before an admin can approve it. The app shows the verified domain on its card.
 
-The pool's outputs come from a seed, so ecash the mint signed but the server never received can be asked for again. 83 tests pass, 14 of them against a real Nutshell mint with a fake Lightning backend, and the live demo runs on the public test mint. It has not moved real sats, and the pool is custodial.
+The pool's outputs come from a seed, so ecash the mint signed but the server never received can be asked for again. 89 tests pass, 17 of them against a real Nutshell mint with a fake Lightning backend, and the live demo runs on the public test mint. It has not moved real sats, and the pool is custodial.
 
 ## How it uses Cashu
 
@@ -70,7 +70,7 @@ Mints: the tests run against Nutshell 0.22.1 with the FakeWallet Lightning backe
 
 ## Status and limits
 
-- 83 tests pass. The 14 that need the mint are skipped when it isn't running.
+- 89 tests pass. The 17 that need the mint are skipped when it isn't running.
 - It has not moved real sats on a production mint. The demo's charities are made up.
 - Recovery is tested for answers that were lost and for a crash before storing. A melt the mint is still paying when the call returns is not tested yet.
 - The NWC rail has only run against a fake wallet. The legacy Coinos rail has not run against a live server.

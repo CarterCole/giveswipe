@@ -74,9 +74,12 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
                 }
             }
             decided.current = index;
+            // Say now which card comes up. If the list is replaced in the same
+            // update, the effect above must look for that one, not this one.
+            showing.current = next?.id ?? current?.id ?? null;
             setIndex((i) => i + 1);
         },
-        [current, index, onSwipeLeft, onSwipeRight, translateX, translateY],
+        [current, next, index, onSwipeLeft, onSwipeRight, translateX, translateY],
     );
 
     const flyOut = useCallback(

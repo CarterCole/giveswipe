@@ -337,14 +337,61 @@ describe("payout failures", () => {
     const failedRows = async () =>
       (await call("GET", "/api/admin/payouts", undefined, ADMIN)).body.payouts.filter((p: any) => p.status === "failed" && p.error === "route not found");
     const before = (await failedRows()).length;
+    let first: any;
     for (let run = 0; run < 3; run++) {
       rail.failNext = "definite";
       const s = await call("POST", "/api/admin/settle", {}, ADMIN);
       assert.equal(s.body.payouts[0].status, "failed");
+      first ??= s.body.payouts[0];
     }
     assert.equal((await failedRows()).length, before + 1, "three failed runs, one row");
+    // The one row is the latest attempt: more swipes come in, and it shows them.
+    const more = Array.from({ length: 20 }, (_, i) => ({ id: `stuck-more-${i}-${Date.now()}`, charityId, cents: 5 }));
+    await call("POST", "/api/donations", { donations: more }, other);
+    rail.failNext = "definite";
+    const latest = (await call("POST", "/api/admin/settle", {}, ADMIN)).body.payouts[0];
+    assert.equal(latest.cents, first.cents + 100);
+    assert.equal(latest.donationCount, first.donationCount + 20);
+    const rows = await failedRows();
+    assert.equal(rows.length, before + 1, "still one row");
+    assert.ok(rows.some((p: any) => p.id === latest.id && p.cents === latest.cents), "and it is the latest attempt");
     const s = await call("POST", "/api/admin/settle", {}, ADMIN);
     assert.equal(s.body.payouts[0].status, "sent", "and the donations were still there to pay");
+  });
+
+  test("payouts an admin marked failed each keep their own row", async () => {
+    const other = (await call("POST", "/api/users")).body.token;
+    const t = await call("POST", "/api/topups", { cents: 500 }, other);
+    await call("POST", `/api/dev/topups/${t.body.id}/pay`);
+    await call("GET", `/api/topups/${t.body.id}`, undefined, other);
+    const ids: string[] = [];
+    for (let run = 0; run < 2; run++) {
+      const give = Array.from({ length: 20 }, (_, i) => ({ id: `unsure-${run}-${i}-${Date.now()}`, charityId, cents: 5 }));
+      await call("POST", "/api/donations", { donations: give }, other);
+      rail.failNext = "unknown";
+      const s = await call("POST", "/api/admin/settle", {}, ADMIN);
+      assert.equal(s.body.payouts[0].status, "unknown");
+      ids.push(s.body.payouts[0].id);
+    }
+    for (const id of ids) {
+      const r = await call("POST", `/api/admin/payouts/${id}/resolve`, { outcome: "failed" }, ADMIN);
+      assert.equal(r.body.status, "failed");
+      assert.equal(r.body.id, id, "the answer is about the payout that was resolved");
+    }
+    // Each reached the wallet with an uncertain outcome. Its record (address,
+    // sats, time) is what is needed if the payment later turns out to have gone.
+    const rows = (await call("GET", "/api/admin/payouts", undefined, ADMIN)).body.payouts;
+    for (const id of ids) assert.ok(rows.some((p: any) => p.id === id && p.status === "failed"), `payout ${id} is still listed`);
+    const s = await call("POST", "/api/admin/settle", {}, ADMIN);
+    assert.equal(s.body.payouts[0].status, "sent", "and their donations were returned, so the next run pays them");
+  });
+
+  test("a route parameter that is not valid percent-encoding is a 404, not a crash", async () => {
+    for (const path of ["/api/topups/%", "/api/topups/%ZZ", "/api/charities/applications/%E0%A4%A"]) {
+      const r = await call("GET", path, undefined, token);
+      assert.equal(r.status, 404, `${path} answered ${r.status}`);
+    }
+    assert.equal((await call("GET", "/api/health")).status, 200);
   });
 
   test("suspended charity stops receiving swipes", async () => {

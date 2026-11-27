@@ -188,14 +188,14 @@ npm test
 npm run typecheck
 ```
 
-`npm test` runs 83 tests from four files:
+`npm test` runs 89 tests from four files:
 
 - `test/platform.test.ts`, on the mock rail: the approval queue, the ledger, payout failures, domain verification, the Lightning Address resolver and cents-to-sats rounding.
 - `test/nwc.test.ts`: the NWC rail against a fake wallet over an in-memory relay.
 - `test/cashu.test.ts`: the cashu rail, restoring ecash after a lost answer or a crash, and the whole platform on the rail, all against a real mint.
 - `test/demo.test.ts`: demo seeding, the faucet endpoint, the spacing of quote checks, client IPs behind proxies and static file serving. Its last suite runs demo mode against a real mint: faucet, top-up, swipes and a payout.
 
-14 of the tests need the mint from `compose.mint.yml` on port 3338: all 12 in `cashu.test.ts` and the last 2 in `demo.test.ts`. If no mint answers there, their suites are skipped, the runner prints `no mint at http://localhost:3338`, and the other 69 still run. `CASHU_TEST_MINT_URL` points them at a different mint. It has to be one whose invoices pay themselves, like the FakeWallet mint, because the tests wait for their own invoices to be paid.
+17 of the tests need the mint from `compose.mint.yml` on port 3338: all 15 in `cashu.test.ts` and the last 2 in `demo.test.ts`. If no mint answers there, their suites are skipped, the runner prints `no mint at http://localhost:3338`, and the other 72 still run. `CASHU_TEST_MINT_URL` points them at a different mint. It has to be one whose invoices pay themselves, like the FakeWallet mint, because the tests wait for their own invoices to be paid.
 
 `compose.mint.yml` turns the mint's rate limit off. A stock Nutshell mint allows one address 60 requests a minute, and the suite plays donors, charities and the pool at once. Against a stock mint the mint-backed tests can fail with `429 Too Many Requests`.
 

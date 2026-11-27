@@ -96,7 +96,9 @@ export class CashuRail implements Rail {
   private reserving = new AsyncLocalStorage<CounterRange[]>();
   private minting = new Map<string, Promise<boolean>>();
   private quoteAsked = new Map<string, { at: number; times: number }>();
-  private quoteAsks: number[] = [];
+  private quoteAsks: { at: number; background: boolean }[] = [];
+  /** Melt quotes being paid right now. Their proofs are not poolStatus()'s to settle. */
+  private melting = new Set<string>();
 
   constructor(opts: { mintUrl: string; db: DB; resolve: Resolver; price: PriceFeed; fetchImpl?: typeof fetch }) {
     this.mintUrl = normalizeMintUrl(opts.mintUrl);
@@ -259,10 +261,15 @@ export class CashuRail implements Rail {
       const gap = last.times % QUOTE_REST_EVERY === 0 ? QUOTE_REST_MS : Math.min(QUOTE_CHECK_STEP_MS * (last.times + 1), QUOTE_CHECK_MAX_MS);
       if (t - last.at < gap) return false;
     }
-    this.quoteAsks = this.quoteAsks.filter((at) => t - at < 60_000);
-    const budget = background ? QUOTE_CHECKS_PER_MINUTE : QUOTE_CHECKS_PER_MINUTE - QUOTE_CHECKS_FOR_SWEEP;
-    if (this.quoteAsks.length >= budget) return false;
-    this.quoteAsks.push(t);
+    this.quoteAsks = this.quoteAsks.filter((a) => t - a.at < 60_000);
+    // Each side has its own share of the minute. The sweep may also use what
+    // the apps leave over, but its asks never count against theirs.
+    const fromSweep = this.quoteAsks.filter((a) => a.background).length;
+    const fromApps = this.quoteAsks.length - fromSweep;
+    if (background) {
+      if (fromSweep >= QUOTE_CHECKS_FOR_SWEEP && this.quoteAsks.length >= QUOTE_CHECKS_PER_MINUTE) return false;
+    } else if (fromApps >= QUOTE_CHECKS_PER_MINUTE - QUOTE_CHECKS_FOR_SWEEP) return false;
+    this.quoteAsks.push({ at: t, background });
     this.quoteAsked.set(quote, { at: t, times: (last?.times ?? 0) + 1 });
     if (this.quoteAsked.size > 5000) {
       for (const [q, asked] of this.quoteAsked) if (t - asked.at > 10 * 60_000) this.quoteAsked.delete(q);
@@ -293,7 +300,7 @@ export class CashuRail implements Rail {
     let proofs = minted.result;
     if (!proofs) {
       // The mint may have signed and the answer got lost. Ask for those outputs again.
-      proofs = await this.restoreRanges(minted.ranges, `mint:${quote}`).catch(() => []);
+      proofs = await this.restoreRanges(minted.ranges, `mint:${quote}`, true).catch(() => []);
       if (!proofs.length) throw minted.error;
       console.warn(`[giveswipe] the answer to minting quote ${quote} was lost; restored ${total(proofs)} sats from the seed`);
     }
@@ -344,7 +351,7 @@ export class CashuRail implements Rail {
       if (isSpentError(swap.error)) throw bad("this token has already been redeemed");
       // The mint may have done the swap and the answer got lost: the token is
       // spent and nobody holds the new proofs. Ask for those outputs again.
-      proofs = await this.restoreRanges(swap.ranges, "ecash").catch(() => []);
+      proofs = await this.restoreRanges(swap.ranges, "ecash", true).catch(() => []);
       if (!proofs.length) throw new HttpError(502, `the mint could not redeem the token: ${(swap.error as Error).message}`);
       console.warn(`[giveswipe] the answer to a swap was lost; restored ${total(proofs)} sats from the seed`);
     }
@@ -358,8 +365,13 @@ export class CashuRail implements Rail {
   /**
    * Ask the mint to sign these counters' outputs again, and keep what is ours:
    * proofs that are unspent and not in the table yet. Returns what was added.
+   *
+   * With `whole`, it also returns the proofs of these counters that are in the
+   * table already. One operation asking about its own counters wants that: a
+   * restore of everything (start-up, the admin button) may have stored its
+   * lost outputs a moment earlier, and they are still that operation's result.
    */
-  async restoreRanges(ranges: CounterRange[], source = "restored"): Promise<Proof[]> {
+  async restoreRanges(ranges: CounterRange[], source = "restored", whole = false): Promise<Proof[]> {
     if (!ranges.length) return [];
     const w = await this.wallet();
     const found: Proof[] = [];
@@ -370,12 +382,16 @@ export class CashuRail implements Rail {
       }
     }
     const have = this.db.prepare(`SELECT 1 FROM cashu_proofs WHERE secret = ?`);
-    const fresh = found.filter((p) => !have.get(p.secret));
-    if (!fresh.length) return [];
-    const states = await w.checkProofsStates(fresh);
-    const ours = fresh.filter((_, i) => states[i]?.state === CheckStateEnum.UNSPENT);
-    tx(this.db, () => this.saveProofs(ours, source));
-    return ours;
+    const known: Proof[] = [];
+    const fresh: Proof[] = [];
+    for (const p of found) (have.get(p.secret) ? known : fresh).push(p);
+    let ours: Proof[] = [];
+    if (fresh.length) {
+      const states = await w.checkProofsStates(fresh);
+      ours = fresh.filter((_, i) => states[i]?.state === CheckStateEnum.UNSPENT);
+      tx(this.db, () => this.saveProofs(ours, source));
+    }
+    return whole ? [...known, ...ours] : ours;
   }
 
   /**
@@ -433,27 +449,38 @@ export class CashuRail implements Rail {
     }
     tx(this.db, () => this.setState(picked, "pending", quote.quote));
 
-    const melt = await this.tracked(() => w.meltProofsBolt11(quote, picked));
-    if (!melt.result) return this.recover(w, quote, picked, melt.error as Error, melt.ranges);
-    const res = melt.result;
-    if (res.quote.state !== MeltQuoteState.PAID) {
-      // The mint is still paying. Proofs stay pending; poolStatus() settles them later.
-      throw new RailError(`the mint reports the payment as ${res.quote.state}`, false);
+    // While this runs the proofs are this call's to settle. poolStatus() leaves
+    // them alone: before the melt reaches the mint they still read as unspent
+    // there, and it would hand them back to the pool.
+    this.melting.add(quote.quote);
+    try {
+      const melt = await this.tracked(() => w.meltProofsBolt11(quote, picked));
+      if (!melt.result) return await this.recover(w, quote, picked, melt.error as Error, melt.ranges);
+      const res = melt.result;
+      if (res.quote.state !== MeltQuoteState.PAID) {
+        // The mint is still paying. Proofs stay pending; poolStatus() settles them later.
+        throw new RailError(`the mint reports the payment as ${res.quote.state}`, false);
+      }
+      return this.settled(quote, picked, res.change, res.quote.payment_preimage);
+    } finally {
+      this.melting.delete(quote.quote);
     }
-    return this.settled(quote, picked, res.change, res.quote.payment_preimage);
   }
 
-  private settled(quote: MeltQuoteBolt11Response, picked: ProofLike[], change: Proof[], preimage: string | null) {
+  /** `change` is null when the payment went through but its change could not be asked for. */
+  private settled(quote: MeltQuoteBolt11Response, picked: ProofLike[], change: Proof[] | null, preimage: string | null): PaymentResult {
     tx(this.db, () => {
       this.setState(picked, "spent", quote.quote);
-      this.saveProofs(change, `change:${quote.quote}`);
+      this.saveProofs(change ?? [], `change:${quote.quote}`);
     });
-    const feeSats = total(picked) - Amount.from(quote.amount).toNumber() - total(change);
+    // Without the change the fee is not known: it is not everything that was
+    // left over. The change still reaches the pool on the next restore.
+    const feeSats = change ? total(picked) - Amount.from(quote.amount).toNumber() - total(change) : null;
     return { ref: preimage || `melt:${quote.quote}`, feeSats };
   }
 
   /** The melt call failed. Ask the mint what happened before deciding. */
-  private async recover(w: Wallet, quote: MeltQuoteBolt11Response, picked: ProofLike[], cause: Error, ranges: CounterRange[]) {
+  private async recover(w: Wallet, quote: MeltQuoteBolt11Response, picked: ProofLike[], cause: Error, ranges: CounterRange[]): Promise<PaymentResult> {
     let q: MeltQuoteBolt11Response;
     try {
       q = await w.checkMeltQuoteBolt11(quote.quote);
@@ -463,7 +490,7 @@ export class CashuRail implements Rail {
     if (q.state === MeltQuoteState.PAID) {
       // Paid, but the answer with the change in it was lost. The change outputs
       // came from the seed too, so ask for them again.
-      const change = await this.restoreRanges(ranges, `change:${quote.quote}`).catch(() => []);
+      const change = await this.restoreRanges(ranges, `change:${quote.quote}`, true).catch(() => null);
       return this.settled(quote, picked, change, q.payment_preimage);
     }
     if (q.state === MeltQuoteState.UNPAID) {
@@ -478,7 +505,9 @@ export class CashuRail implements Rail {
 
   /** Pool balance, after asking the mint about any proofs a melt left pending. */
   async poolStatus(): Promise<PoolStatus> {
-    const pending = this.rows("pending");
+    const busy = new Set<string>();
+    for (const quote of this.melting) for (const p of this.rows("pending", quote)) busy.add(p.secret);
+    const pending = this.rows("pending").filter((p) => !busy.has(p.secret));
     if (pending.length) {
       const w = await this.wallet();
       const states = await w.checkProofsStates(pending);

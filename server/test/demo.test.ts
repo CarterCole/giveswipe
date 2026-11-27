@@ -153,6 +153,19 @@ describe("asking the mint about an unpaid invoice", () => {
     assert.equal(swept, 8);
     assert.equal(r.mayAskAbout("quote-0", t0 + 61_000), true, "and a minute later there is room again");
   });
+
+  test("the sweep's questions don't come out of the apps' share", () => {
+    const r = rail();
+    const t0 = 4_000_000;
+    // A minute of the sweep at its usual pace, with invoices nobody has paid.
+    let swept = 0;
+    for (let i = 0; i < 12; i++) if (r.mayAskAbout(`stale-${i}`, t0 + i * 5000, true)) swept++;
+    assert.equal(swept, 12, "with no app asking, the sweep may use what is left over");
+    let allowed = 0;
+    for (let i = 0; i < 100; i++) if (r.mayAskAbout(`donor-${i}`, t0 + 55_100 + i)) allowed++;
+    assert.equal(allowed, 16, "and the apps still get all of their 16");
+    assert.equal(r.mayAskAbout("stale-again", t0 + 55_300, true), false, "by then the minute is used up for the sweep too");
+  });
 });
 
 describe("who is calling", () => {

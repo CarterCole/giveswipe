@@ -42,8 +42,15 @@ export class Router {
       let ok = true;
       for (let i = 0; i < segs.length; i++) {
         const p = r.parts[i];
-        if (p.startsWith(":")) params[p.slice(1)] = decodeURIComponent(segs[i]);
-        else if (p !== segs[i]) {
+        if (p.startsWith(":")) {
+          // "%" or "%ZZ" is not a value any route can mean: no match, so a 404.
+          try {
+            params[p.slice(1)] = decodeURIComponent(segs[i]);
+          } catch {
+            ok = false;
+            break;
+          }
+        } else if (p !== segs[i]) {
           ok = false;
           break;
         }
