@@ -1,5 +1,6 @@
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
+import Head from 'expo-router/head';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -15,6 +16,13 @@ export const unstable_settings = {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
+      {Platform.OS === 'web' && (
+        <Head>
+          <title>GiveSwipe</title>
+          <meta name="description" content="Swipe right to give a few cents to a verified charity, paid from a pool of Cashu ecash." />
+          <meta name="theme-color" content="#e2553d" />
+        </Head>
+      )}
       <View style={styles.frame}>
         <GivingProvider>
           {/* The screens are drawn light (app.json: userInterfaceStyle light), so the chrome is too. */}
