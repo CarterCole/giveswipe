@@ -14,8 +14,13 @@ export interface AppConfig {
     /** Set when donors can top up by pasting Cashu ecash from this mint. */
     ecash: { mint: string } | null;
     maxDonationCents: number;
+    dailyCapCents: number;
+    /** A charity is paid once its unpaid swipes add up to this. */
+    payoutMinCents: number;
     minTopupCents: number;
     maxTopupCents: number;
+    /** Set on a demo server: the charities are fictional and the ecash is worth nothing. */
+    demo: { faucet: boolean } | null;
 }
 
 export interface Summary {

@@ -43,8 +43,8 @@ export default function HomeScreen() {
             <View style={styles.center}>
                 <Text style={styles.title}>Give {label} at a time</Text>
                 <Text style={styles.muted}>
-                    Add a few dollars once. Then each right swipe gives {label} to that charity. We bundle your swipes and pay
-                    each charity over Lightning.
+                    Add a little once{g.config?.ecash ? ', with Cashu ecash or Lightning' : ''}. Then each right swipe gives{' '}
+                    {label} to that charity. We bundle your swipes and pay each charity in one Lightning payment.
                 </Text>
                 <Pressable style={styles.button} onPress={() => router.push('/giving')}>
                     <Text style={styles.buttonText}>Add funds</Text>
@@ -65,10 +65,17 @@ export default function HomeScreen() {
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.logo}>
-                    Give<Text style={{ color: '#e2553d' }}>Swipe</Text>
-                </Text>
-                <Pressable style={styles.balance} onPress={() => router.push('/giving')}>
+                <View style={styles.brand}>
+                    <Text style={styles.logo}>
+                        Give<Text style={{ color: '#e2553d' }}>Swipe</Text>
+                    </Text>
+                    {g.config?.demo ? <Text style={styles.demoPill}>test sats</Text> : null}
+                </View>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Balance ${formatCents(g.availableCents)}. Add funds`}
+                    style={styles.balance}
+                    onPress={() => router.push('/giving')}>
                     <Text style={styles.balanceText}>{formatCents(g.availableCents)}</Text>
                 </Pressable>
             </View>
@@ -87,7 +94,20 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         paddingTop: 8,
     },
+    brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     logo: { fontSize: 24, fontWeight: '800', color: '#1d1a16' },
+    demoPill: {
+        backgroundColor: '#fdf0d3',
+        color: '#8a5a00',
+        fontSize: 11,
+        fontWeight: '700',
+        borderRadius: 999,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        overflow: 'hidden',
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+    },
     balance: { backgroundColor: '#fdeae6', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
     balanceText: { color: '#b3361f', fontWeight: '700', fontSize: 16 },
     notice: {

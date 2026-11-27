@@ -3,7 +3,7 @@
 // id, so a batch that is retried after a network error is never charged twice.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { Charity, Summary } from '@/types';
+import type { AppConfig, Charity, Summary } from '@/types';
 import { api, ensureToken } from './api';
 
 const FLUSH_EVERY_MS = 4000;
@@ -17,6 +17,8 @@ type Giving = {
     token: string | null;
     charities: Charity[];
     summary: Summary | null;
+    /** What the server is set up to do: rail, limits, whether it is a demo. */
+    config: AppConfig | null;
     /** Server balance minus swipes still waiting to be sent. */
     availableCents: number;
     donationCents: number;
@@ -35,6 +37,7 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
     const [token, setToken] = useState<string | null>(null);
     const [charities, setCharities] = useState<Charity[]>([]);
     const [summary, setSummary] = useState<Summary | null>(null);
+    const [config, setConfig] = useState<AppConfig | null>(null);
     const [queued, setQueued] = useState<Queued[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -45,9 +48,10 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
         try {
             const t = token ?? (await ensureToken());
             if (!token) setToken(t);
-            const [list, me] = await Promise.all([api.charities(), api.me(t)]);
+            const [list, me, cfg] = await Promise.all([api.charities(), api.me(t), api.config().catch(() => null)]);
             setCharities(list);
             setSummary(me);
+            if (cfg) setConfig(cfg);
             setError(null);
         } catch (e) {
             setError(`Can't reach GiveSwipe: ${(e as Error).message}`);
@@ -120,6 +124,7 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
             token,
             charities,
             summary,
+            config,
             availableCents,
             donationCents,
             notice,
@@ -128,7 +133,7 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
             refresh,
             clearNotice: () => setNotice(null),
         }),
-        [summary, error, token, charities, availableCents, donationCents, notice, give, flush, refresh],
+        [summary, config, error, token, charities, availableCents, donationCents, notice, give, flush, refresh],
     );
 
     return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

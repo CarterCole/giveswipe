@@ -70,10 +70,16 @@ export async function ensureToken(): Promise<string> {
 
 export type DonationResult = { id: string; status: 'accepted' | 'duplicate' | 'rejected'; reason?: string };
 
+/** Card images the server hosts itself come back as paths; point them at the server. */
+const absolute = (url: string | null) => (url && url.startsWith('/') ? `${API_URL}${url}` : url);
+
 export const api = {
     health: () => request<{ ok: boolean; rail: string }>('GET', '/api/health'),
     config: () => request<AppConfig>('GET', '/api/config'),
-    charities: () => request<{ charities: Charity[] }>('GET', '/api/charities').then((r) => r.charities),
+    charities: () =>
+        request<{ charities: Charity[] }>('GET', '/api/charities').then((r) =>
+            r.charities.map((c) => ({ ...c, imageUrl: absolute(c.imageUrl) })),
+        ),
     me: (token: string) => request<Summary>('GET', '/api/me', token),
     donate: (token: string, donations: { id: string; charityId: string; cents: number }[]) =>
         request<{ results: DonationResult[]; balanceCents: number }>('POST', '/api/donations', token, { donations }),
@@ -84,6 +90,8 @@ export const api = {
     /** Hand a Cashu token to the platform; it is redeemed at the mint and credited. */
     redeemEcash: (token: string, ecash: string) =>
         request<Topup & { feeSats: number }>('POST', '/api/topups/ecash', token, { token: ecash }),
+    /** Demo servers only: a little test ecash, as a token to paste. */
+    faucet: (token: string) => request<{ token: string; sats: number; mint: string }>('POST', '/api/demo/faucet', token, {}),
     devPayTopup: (id: string) => request('POST', `/api/dev/topups/${id}/pay`),
 };
 

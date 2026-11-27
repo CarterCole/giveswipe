@@ -1,9 +1,8 @@
+import { useCardSize } from '@/hooks/use-card-size';
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
-import { Dimensions, Image, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Charity } from '../types';
-
-const { width, height } = Dimensions.get('window');
 
 // Cards without a photo get a gradient picked from the charity's name.
 const FALLBACKS: [string, string][] = [
@@ -22,16 +21,27 @@ interface CardProps {
 }
 
 export const Card = ({ charity, donationLabel }: CardProps) => {
+    const { w, h } = useCardSize();
+    // A photo that won't load falls back to the gradient, like a card without one.
+    const [broken, setBroken] = useState(false);
+    useEffect(() => setBroken(false), [charity.imageUrl]);
     return (
-        <View style={styles.card}>
-            {charity.imageUrl ? (
-                <Image source={{ uri: charity.imageUrl }} style={styles.image} />
+        <View style={[styles.card, { width: w, height: h }]}>
+            {charity.imageUrl && !broken ? (
+                <Image
+                    source={{ uri: charity.imageUrl }}
+                    style={styles.image}
+                    onError={() => setBroken(true)}
+                    accessibilityIgnoresInvertColors
+                />
             ) : (
                 <LinearGradient colors={pick(charity.name)} style={styles.image}>
-                    <Text style={styles.initial}>{charity.name.slice(0, 1).toUpperCase()}</Text>
+                    <Text style={[styles.initial, { fontSize: w * 0.5, marginBottom: h * 0.22 }]}>
+                        {charity.name.slice(0, 1).toUpperCase()}
+                    </Text>
                 </LinearGradient>
             )}
-            <LinearGradient colors={['transparent', 'rgba(0,0,0,0.85)']} style={styles.gradient}>
+            <LinearGradient colors={['transparent', 'rgba(0,0,0,0.88)']} style={styles.gradient}>
                 {charity.category ? <Text style={styles.category}>{charity.category.replace('-', ' ')}</Text> : null}
                 <Text style={styles.name}>{charity.name}</Text>
                 {charity.verifiedDomain ? (
@@ -39,7 +49,7 @@ export const Card = ({ charity, donationLabel }: CardProps) => {
                         ✓ {charity.verifiedDomain}
                     </Text>
                 ) : null}
-                <Text style={styles.mission} numberOfLines={5}>
+                <Text style={styles.mission} numberOfLines={4}>
                     {charity.mission}
                 </Text>
                 <Text style={styles.hint}>Swipe right to give {donationLabel}</Text>
@@ -50,8 +60,6 @@ export const Card = ({ charity, donationLabel }: CardProps) => {
 
 const styles = StyleSheet.create({
     card: {
-        width: width * 0.9,
-        height: height * 0.62,
         borderRadius: 20,
         overflow: 'hidden',
         backgroundColor: '#222',
@@ -70,9 +78,7 @@ const styles = StyleSheet.create({
     },
     initial: {
         color: 'rgba(255,255,255,0.35)',
-        fontSize: 180,
         fontWeight: '800',
-        marginBottom: 120,
     },
     gradient: {
         position: 'absolute',
@@ -80,7 +86,7 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         paddingHorizontal: 20,
-        paddingTop: 80,
+        paddingTop: 90,
         paddingBottom: 20,
         justifyContent: 'flex-end',
     },
@@ -94,14 +100,15 @@ const styles = StyleSheet.create({
     },
     name: {
         color: 'white',
-        fontSize: 30,
+        fontSize: 28,
+        lineHeight: 32,
         fontWeight: 'bold',
     },
     domain: {
         color: '#9be7b8',
         fontSize: 14,
         fontWeight: '600',
-        marginTop: 2,
+        marginTop: 4,
     },
     mission: {
         color: 'white',

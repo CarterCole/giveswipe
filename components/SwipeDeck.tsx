@@ -1,5 +1,6 @@
-import React, { useCallback, useState } from 'react';
-import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCardSize } from '@/hooks/use-card-size';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
     Extrapolation,
@@ -13,46 +14,56 @@ import Animated, {
 import { Charity } from '../types';
 import { Card } from './Card';
 
-const { width, height } = Dimensions.get('window');
-const SWIPE_THRESHOLD = width * 0.3;
-
 interface SwipeDeckProps {
     charities: Charity[];
     donationLabel: string;
     onSwipeLeft: (charity: Charity) => void;
-    onSwipeRight: (charity: Charity) => void;
+    /** Return false when the gift didn't go through; the card comes back instead of leaving. */
+    onSwipeRight: (charity: Charity) => boolean | void;
 }
 
 export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight }: SwipeDeckProps) => {
+    const { w, h, frame } = useCardSize();
+    const threshold = frame * 0.3;
+    const away = frame * 1.5;
     const translateX = useSharedValue(0);
     const translateY = useSharedValue(0);
-    const [currentIndex, setCurrentIndex] = useState(0);
+    const [index, setIndex] = useState(0);
 
-    const current = charities[currentIndex];
-    const next = charities[currentIndex + 1];
+    // The deck goes round: after the last charity comes the first one again.
+    const count = charities.length;
+    const current = count ? charities[index % count] : undefined;
+    const next = count > 1 ? charities[(index + 1) % count] : undefined;
+
+    // Bring the (new) top card to the middle only once it has been drawn, so the
+    // card that just left never flashes back for a frame.
+    useLayoutEffect(() => {
+        translateX.value = 0;
+        translateY.value = 0;
+    }, [index, translateX, translateY]);
 
     const handleSwipeComplete = useCallback(
         (direction: 'left' | 'right') => {
-            const charity = charities[currentIndex];
-            if (charity) {
-                if (direction === 'left') onSwipeLeft(charity);
-                else onSwipeRight(charity);
+            if (current) {
+                if (direction === 'left') onSwipeLeft(current);
+                else if (onSwipeRight(current) === false) {
+                    translateX.value = withSpring(0);
+                    translateY.value = withSpring(0);
+                    return;
+                }
             }
-            translateX.value = 0;
-            translateY.value = 0;
-            setCurrentIndex((prev) => prev + 1);
+            setIndex((i) => i + 1);
         },
-        [currentIndex, charities, onSwipeLeft, onSwipeRight, translateX, translateY],
+        [current, onSwipeLeft, onSwipeRight, translateX, translateY],
     );
 
     const flyOut = useCallback(
         (direction: 'left' | 'right') => {
-            const targetX = direction === 'right' ? width * 1.5 : -width * 1.5;
-            translateX.value = withTiming(targetX, { duration: 220 }, () => {
+            translateX.value = withTiming(direction === 'right' ? away : -away, { duration: 220 }, () => {
                 runOnJS(handleSwipeComplete)(direction);
             });
         },
-        [handleSwipeComplete, translateX],
+        [away, handleSwipeComplete, translateX],
     );
 
     const panGesture = Gesture.Pan()
@@ -61,10 +72,9 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
             translateY.value = event.translationY;
         })
         .onEnd((event) => {
-            if (Math.abs(event.translationX) > SWIPE_THRESHOLD) {
+            if (Math.abs(event.translationX) > threshold) {
                 const direction = event.translationX > 0 ? 'right' : 'left';
-                const targetX = direction === 'right' ? width * 1.5 : -width * 1.5;
-                translateX.value = withTiming(targetX, { duration: 200 }, () => {
+                translateX.value = withTiming(direction === 'right' ? away : -away, { duration: 200 }, () => {
                     runOnJS(handleSwipeComplete)(direction);
                 });
             } else {
@@ -74,49 +84,37 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
         });
 
     const animatedStyle = useAnimatedStyle(() => {
-        const rotate = interpolate(translateX.value, [-width / 2, 0, width / 2], [-15, 0, 15], Extrapolation.CLAMP);
+        const rotate = interpolate(translateX.value, [-frame / 2, 0, frame / 2], [-15, 0, 15], Extrapolation.CLAMP);
         return {
             transform: [{ translateX: translateX.value }, { translateY: translateY.value }, { rotate: `${rotate}deg` }],
         };
     });
 
     const giveStampStyle = useAnimatedStyle(() => ({
-        opacity: interpolate(translateX.value, [0, SWIPE_THRESHOLD], [0, 1], Extrapolation.CLAMP),
+        opacity: interpolate(translateX.value, [0, threshold], [0, 1], Extrapolation.CLAMP),
     }));
     const passStampStyle = useAnimatedStyle(() => ({
-        opacity: interpolate(translateX.value, [-SWIPE_THRESHOLD, 0], [1, 0], Extrapolation.CLAMP),
+        opacity: interpolate(translateX.value, [-threshold, 0], [1, 0], Extrapolation.CLAMP),
     }));
 
     const nextCardStyle = useAnimatedStyle(() => ({
-        transform: [{ scale: interpolate(Math.abs(translateX.value), [0, width], [0.95, 1], Extrapolation.CLAMP) }],
-        opacity: interpolate(Math.abs(translateX.value), [0, width], [0.5, 1], Extrapolation.CLAMP),
+        transform: [{ scale: interpolate(Math.abs(translateX.value), [0, frame], [0.95, 1], Extrapolation.CLAMP) }],
+        opacity: interpolate(Math.abs(translateX.value), [0, frame], [0.5, 1], Extrapolation.CLAMP),
     }));
 
-    if (!current) {
-        return (
-            <View style={styles.container}>
-                <View style={styles.noMoreCards}>
-                    <Text style={styles.noMoreText}>You&apos;ve seen every charity</Text>
-                    {charities.length > 0 && (
-                        <Pressable style={styles.again} onPress={() => setCurrentIndex(0)}>
-                            <Text style={styles.againText}>Start over</Text>
-                        </Pressable>
-                    )}
-                </View>
-            </View>
-        );
-    }
+    if (!current) return null;
 
+    const size = { width: w, height: h };
     return (
         <View style={styles.container}>
-            <View style={styles.deck}>
+            <View style={size}>
                 {next && (
-                    <Animated.View style={[styles.cardContainer, nextCardStyle]}>
+                    <Animated.View style={[styles.cardContainer, size, nextCardStyle]}>
                         <Card charity={next} donationLabel={donationLabel} />
                     </Animated.View>
                 )}
                 <GestureDetector gesture={panGesture}>
-                    <Animated.View style={[styles.cardContainer, animatedStyle]}>
+                    <Animated.View style={[styles.cardContainer, styles.top, size, animatedStyle]}>
                         <Card charity={current} donationLabel={donationLabel} />
                         <Animated.View style={[styles.stamp, styles.giveStamp, giveStampStyle]}>
                             <Text style={[styles.stampText, { color: '#3ddc84' }]}>GIVE {donationLabel}</Text>
@@ -128,11 +126,16 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
                 </GestureDetector>
             </View>
             <View style={styles.buttons}>
-                <Pressable accessibilityLabel="Pass" style={[styles.round, styles.pass]} onPress={() => flyOut('left')}>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Pass on ${current.name}`}
+                    style={[styles.round, styles.pass]}
+                    onPress={() => flyOut('left')}>
                     <Text style={styles.roundText}>✕</Text>
                 </Pressable>
                 <Pressable
-                    accessibilityLabel={`Give ${donationLabel}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Give ${donationLabel} to ${current.name}`}
                     style={[styles.round, styles.give]}
                     onPress={() => flyOut('right')}>
                     <Text style={[styles.roundText, { color: 'white' }]}>♥</Text>
@@ -148,15 +151,11 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    deck: {
-        width: width * 0.9,
-        height: height * 0.62,
-    },
     cardContainer: {
         position: 'absolute',
-        width: width * 0.9,
-        height: height * 0.62,
     },
+    // In a browser the card is dragged with the mouse: no text selection, a hand cursor.
+    top: Platform.select({ web: { userSelect: 'none', cursor: 'grab' } as object, default: {} }),
     stamp: {
         position: 'absolute',
         top: 40,
@@ -188,25 +187,4 @@ const styles = StyleSheet.create({
     pass: { backgroundColor: 'white' },
     give: { backgroundColor: '#e2553d' },
     roundText: { fontSize: 28, color: '#e2553d' },
-    noMoreCards: {
-        width: width * 0.9,
-        height: height * 0.62,
-        backgroundColor: '#f0f0f0',
-        borderRadius: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 16,
-    },
-    noMoreText: {
-        fontSize: 22,
-        fontWeight: 'bold',
-        color: '#333',
-    },
-    again: {
-        backgroundColor: '#e2553d',
-        borderRadius: 999,
-        paddingHorizontal: 20,
-        paddingVertical: 10,
-    },
-    againText: { color: 'white', fontWeight: '700' },
 });
