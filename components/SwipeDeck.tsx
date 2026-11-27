@@ -1,5 +1,5 @@
 import { useCardSize } from '@/hooks/use-card-size';
-import React, { useCallback, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -29,11 +29,31 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
     const translateX = useSharedValue(0);
     const translateY = useSharedValue(0);
     const [index, setIndex] = useState(0);
+    // The position a swipe has already been counted for. A second press while
+    // the card is still flying off must not give twice or skip the next card.
+    const decided = useRef(-1);
 
     // The deck goes round: after the last charity comes the first one again.
     const count = charities.length;
     const current = count ? charities[index % count] : undefined;
     const next = count > 1 ? charities[(index + 1) % count] : undefined;
+
+    // When the list is reloaded (a new array), stay on the charity that was
+    // showing, wherever it now sits. The first effect sees the id from before
+    // the reload because it runs before the second one records the new one.
+    const showing = useRef<string | null>(null);
+    useEffect(() => {
+        const at = showing.current ? charities.findIndex((c) => c.id === showing.current) : -1;
+        if (at < 0) return;
+        setIndex((i) => {
+            if (i % charities.length === at) return i;
+            decided.current = -1;
+            return at;
+        });
+    }, [charities]);
+    useEffect(() => {
+        showing.current = current?.id ?? null;
+    }, [current]);
 
     // Bring the (new) top card to the middle only once it has been drawn, so the
     // card that just left never flashes back for a frame.
@@ -44,6 +64,7 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
 
     const handleSwipeComplete = useCallback(
         (direction: 'left' | 'right') => {
+            if (decided.current === index) return;
             if (current) {
                 if (direction === 'left') onSwipeLeft(current);
                 else if (onSwipeRight(current) === false) {
@@ -52,15 +73,18 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
                     return;
                 }
             }
+            decided.current = index;
             setIndex((i) => i + 1);
         },
-        [current, onSwipeLeft, onSwipeRight, translateX, translateY],
+        [current, index, onSwipeLeft, onSwipeRight, translateX, translateY],
     );
 
     const flyOut = useCallback(
         (direction: 'left' | 'right') => {
-            translateX.value = withTiming(direction === 'right' ? away : -away, { duration: 220 }, () => {
-                runOnJS(handleSwipeComplete)(direction);
+            // A second press cancels this animation and still runs its callback,
+            // with finished false. Only an animation that ran to the end counts.
+            translateX.value = withTiming(direction === 'right' ? away : -away, { duration: 220 }, (finished) => {
+                if (finished) runOnJS(handleSwipeComplete)(direction);
             });
         },
         [away, handleSwipeComplete, translateX],
@@ -74,8 +98,8 @@ export const SwipeDeck = ({ charities, donationLabel, onSwipeLeft, onSwipeRight 
         .onEnd((event) => {
             if (Math.abs(event.translationX) > threshold) {
                 const direction = event.translationX > 0 ? 'right' : 'left';
-                translateX.value = withTiming(direction === 'right' ? away : -away, { duration: 200 }, () => {
-                    runOnJS(handleSwipeComplete)(direction);
+                translateX.value = withTiming(direction === 'right' ? away : -away, { duration: 200 }, (finished) => {
+                    if (finished) runOnJS(handleSwipeComplete)(direction);
                 });
             } else {
                 translateX.value = withSpring(0);

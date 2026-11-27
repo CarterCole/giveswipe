@@ -72,10 +72,14 @@ export function GivingProvider({ children }: { children: React.ReactNode }) {
             const done = new Set(results.map((r) => r.id));
             queueRef.current = queueRef.current.filter((q) => !done.has(q.id));
             setQueued(queueRef.current);
+            // Take the server's new balance in the same breath as the queue empties.
+            // Waiting for the next request would show the old balance for a moment,
+            // as if the swipes had been given back.
+            setSummary((s) => (s ? { ...s, balanceCents } : s));
             const rejected = results.filter((r) => r.status === 'rejected');
             if (rejected.length) setNotice(`${rejected.length} swipe(s) not counted: ${rejected[0].reason}`);
             const me = await api.me(token).catch(() => null);
-            setSummary((s) => me ?? (s ? { ...s, balanceCents } : s));
+            if (me) setSummary(me);
         } catch {
             // Network trouble: keep the queue; the next flush retries the same ids.
         } finally {

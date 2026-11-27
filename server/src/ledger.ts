@@ -137,7 +137,8 @@ export class Ledger {
   async redeemEcash(userId: string, raw: unknown) {
     const rail = this.rail;
     if (!rail.inspectEcash || !rail.receiveEcash) throw bad("this server does not take ecash top-ups");
-    const token = typeof raw === "string" ? raw.trim().replace(/^cashu:/i, "") : "";
+    // Wallets share tokens as cashu:..., cashu://... or web+cashu://... links too.
+    const token = typeof raw === "string" ? raw.trim().replace(/^(web\+)?cashu:(\/\/)?/i, "") : "";
     if (!token) throw bad("paste a Cashu token");
     if (token.length > 32_000) throw bad("that token is too large");
     const tokenId = `ecash:${hash(token)}`;

@@ -11,6 +11,7 @@ export function useCardSize() {
     const { width, height } = useWindowDimensions();
     const frame = Platform.OS === 'web' ? Math.min(width, WEB_FRAME_WIDTH) : width;
     const w = Math.round(frame * 0.9);
-    const h = Math.round(Math.max(260, Math.min(height * 0.62, w * 1.55)));
+    // Leave room for the header, the two round buttons and the tab bar, even in a short window.
+    const h = Math.round(Math.max(140, Math.min(height * 0.62, height - 230, w * 1.55)));
     return { w, h, frame };
 }

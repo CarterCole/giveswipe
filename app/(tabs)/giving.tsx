@@ -4,16 +4,18 @@ import type { CharityTotal, Topup } from '@/types';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+    Keyboard,
     Linking,
+    Platform,
     Pressable,
     RefreshControl,
-    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
     TextInput,
     View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const AMOUNTS = [100, 500, 1000];
 
@@ -82,6 +84,7 @@ export default function GivingScreen() {
         // A token copied from a wallet can arrive with spaces, line breaks or a cashu: prefix.
         const pasted = ecash.replace(/\s+/g, '');
         if (!g.token || !pasted || working) return;
+        Keyboard.dismiss();
         setWorking('ecash');
         setErr(null);
         setEcashNote(null);
@@ -119,8 +122,12 @@ export default function GivingScreen() {
     const s = g.summary;
     const hasToken = ecash.trim().length > 0;
     return (
-        <SafeAreaView style={styles.container}>
-            <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
+        <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+            {/* "handled": with the keyboard up, a tap on Add ecash presses the button instead of only closing the keyboard. */}
+            <ScrollView
+                contentContainerStyle={styles.scroll}
+                keyboardShouldPersistTaps="handled"
+                refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
                 <Text style={styles.h1}>Your giving</Text>
                 {demo && (
                     <Text style={styles.demo} accessibilityRole="alert">
@@ -190,11 +197,16 @@ export default function GivingScreen() {
                         <Pressable
                             accessibilityRole="button"
                             style={styles.button}
-                            onPress={() =>
-                                Linking.openURL(`lightning:${topup.bolt11}`).catch(() =>
-                                    setErr('No Lightning wallet found on this device. Copy the invoice above into your wallet.'),
-                                )
-                            }>
+                            onPress={() => {
+                                const link = `lightning:${topup.bolt11}`;
+                                // In a browser, openURL would open a blank tab and never fail.
+                                // Going to the link hands it to a wallet if there is one and stays put if not.
+                                if (Platform.OS === 'web') globalThis.location.href = link;
+                                else
+                                    Linking.openURL(link).catch(() =>
+                                        setErr('No Lightning wallet found on this device. Copy the invoice above into your wallet.'),
+                                    );
+                            }}>
                             <Text style={styles.buttonText}>Open in Lightning wallet</Text>
                         </Pressable>
                         {devRail && (

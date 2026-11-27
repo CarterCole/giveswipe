@@ -11,6 +11,7 @@
 //                       themselves; on a real mint the request just times out.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getEncodedToken, MintQuoteState, Wallet } from "@cashu/cashu-ts";
+import { patiently, rateLimited } from "./cashu-rail.ts";
 import { type DB, now, tx } from "./db.ts";
 import { type DomainVerifier, newDomainToken } from "./domains.ts";
 import { HttpError } from "./errors.ts";
@@ -74,25 +75,6 @@ export function testWalletFetch(mintUrl: string, realFetch: typeof fetch = fetch
 export type Drip = { token: string; sats: number; mint: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const rateLimited = (e: unknown) =>
-  (e as { status?: number })?.status === 429 || /\b429\b|too many requests/i.test(String((e as Error)?.message));
-
-/**
- * Run one mint call, waiting out a rate limit a few times. A stock Nutshell
- * mint allows an address 60 requests a minute, 20 of them transactions, and
- * answers 429 past that; a request refused that way did nothing, so it is safe
- * to send again.
- */
-export async function patiently<T>(call: () => Promise<T>, tries = 4, waitMs = 1500): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await call();
-    } catch (e) {
-      if (!rateLimited(e) || attempt >= tries) throw e;
-      await sleep(waitMs * attempt);
-    }
-  }
-}
 
 /** Hands out test ecash by minting it against invoices the fake backend pays itself. */
 export class Faucet {

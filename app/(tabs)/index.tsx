@@ -1,9 +1,10 @@
 import { SwipeDeck } from '@/components/SwipeDeck';
 import { api, formatCents } from '@/lib/api';
 import { useGiving } from '@/lib/giving';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
     const g = useGiving();
@@ -15,6 +16,16 @@ export default function HomeScreen() {
         return () => clearTimeout(t);
     }, [g.notice, g.clearNotice]);
 
+    // Coming back to this tab picks up charities approved in the meantime.
+    const { token, refresh } = g;
+    const firstFocus = useRef(true);
+    useFocusEffect(
+        useCallback(() => {
+            if (firstFocus.current) firstFocus.current = false;
+            else refresh();
+        }, [refresh]),
+    );
+
     const label = formatCents(g.donationCents);
     const canGive = g.availableCents >= g.donationCents;
 
@@ -22,7 +33,6 @@ export default function HomeScreen() {
     // token and it goes through the same redeem path as a pasted one.
     const [starting, setStarting] = useState<string | null>(null);
     const [startError, setStartError] = useState<string | null>(null);
-    const { token, refresh } = g;
     const tryWithTestEcash = async () => {
         if (!token || starting) return;
         setStartError(null);
@@ -100,7 +110,7 @@ export default function HomeScreen() {
     }
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
             <View style={styles.header}>
                 <View style={styles.brand}>
                     <Text style={styles.logo}>

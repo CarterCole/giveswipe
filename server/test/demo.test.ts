@@ -127,6 +127,19 @@ describe("asking the mint about an unpaid invoice", () => {
     assert.deepEqual(asked, [0, 2, 5, 9, 14, 20, 26]);
   });
 
+  test("a quote that stays unpaid for long gets a rest, so the mint's per-URL window can close", () => {
+    const r = rail();
+    const t0 = 3_000_000;
+    const asked: number[] = [];
+    for (let ms = 0; ms <= 10 * 60_000; ms += 500) if (r.mayAskAbout("slow-payer", t0 + ms)) asked.push(ms);
+    const gaps = asked.slice(1).map((at, i) => at - asked[i]);
+    assert.ok(gaps[14] >= 65_000, `after the 15th question the next one waits (${gaps[14]} ms)`);
+    for (let from = 0; from < asked.length; from++) {
+      const inAMinute = asked.filter((at) => at >= asked[from] && at < asked[from] + 60_000).length;
+      assert.ok(inAMinute <= 15, `${inAMinute} questions about one quote within a minute`);
+    }
+  });
+
   test("all quotes together stay under the mint's limit for one address", () => {
     const r = rail();
     const t0 = 2_000_000;

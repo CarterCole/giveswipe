@@ -20,6 +20,9 @@ services:
       DEMO_SEED: "1"
       DEMO_FAUCET: "1"
       PAYOUT_MIN_CENTS: ${PAYOUT_MIN_CENTS:-10}
+      # The test mint (cdk-mintd) asks for a 2% fee reserve at melt time, more
+      # than the default 1.5% allowance covers when a batch is all the pool holds.
+      PAYOUT_FEE_BPS: ${PAYOUT_FEE_BPS:-250}
       SETTLE_INTERVAL_MS: ${SETTLE_INTERVAL_MS:-30000}
       # How many reverse proxies sit in front, so rate limits see the real client.
       # GET /api/admin/whoami shows the address the server takes a caller to have.

@@ -37,6 +37,27 @@ const isSpentError = (e: any) =>
 
 type ProofRow = { secret: string; keyset_id: string; amount: number; c: string; dleq: string | null };
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const rateLimited = (e: unknown) =>
+  (e as { status?: number })?.status === 429 || /\b429\b|too many requests/i.test(String((e as Error)?.message));
+
+/**
+ * Run one mint call, waiting out a rate limit a few times. A stock Nutshell
+ * mint allows an address 60 requests a minute, 20 of them transactions, and
+ * answers 429 past that; a request refused that way did nothing, so it is safe
+ * to send again.
+ */
+export async function patiently<T>(call: () => Promise<T>, tries = 4, waitMs = 1500): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await call();
+    } catch (e) {
+      if (!rateLimited(e) || attempt >= tries) throw e;
+      await sleep(waitMs * attempt);
+    }
+  }
+}
+
 /** Counters one operation reserved: where its outputs are, if they have to be asked for again. */
 type CounterRange = { keysetId: string; start: number; count: number };
 // How many outputs to ask the mint to re-sign per request when restoring.
@@ -49,6 +70,12 @@ const RESTORE_BATCH = 100;
 // most this many times a minute. A poll that comes too soon just hears "not yet".
 const QUOTE_CHECK_STEP_MS = 1000;
 const QUOTE_CHECK_MAX_MS = 6000;
+// Nutshell also counts requests per URL, 20 a minute, and every request, even
+// a refused one, restarts that minute. Asking about one quote every few seconds
+// for an hour would keep it refused for good. So each quote rests for a little
+// over a minute after every 15 questions.
+const QUOTE_REST_EVERY = 15;
+const QUOTE_REST_MS = 65_000;
 const QUOTE_CHECKS_PER_MINUTE = 24;
 // Of those, this many are kept for the server's own sweep of open top-ups
 // (Ledger.sweepTopups), which takes them in turn. However hard one client
@@ -199,11 +226,17 @@ export class CashuRail implements Rail {
   // ---- Lightning top-ups through the mint (NUT-04) ----------------------------
 
   async createInvoice(amount: number, memo: string): Promise<Invoice> {
-    const w = await this.wallet();
-    const info: any = w.getMintInfo();
-    const description = info?.supportsNut04Description?.("bolt11", "sat") ? memo : undefined;
-    const q = await w.createMintQuoteBolt11(amount, description);
-    return { id: q.quote, bolt11: q.request, sats: amount };
+    try {
+      const w = await this.wallet();
+      const info: any = w.getMintInfo();
+      const description = info?.supportsNut04Description?.("bolt11", "sat") ? memo : undefined;
+      const q = await patiently(() => w.createMintQuoteBolt11(amount, description), 3, 1000);
+      return { id: q.quote, bolt11: q.request, sats: amount };
+    } catch (e) {
+      // The donor sees this, so say what happened instead of "internal error".
+      if (rateLimited(e)) throw new HttpError(503, "the mint is busy; try again in a minute");
+      throw new HttpError(502, `the mint could not make an invoice: ${(e as Error).message}`);
+    }
   }
 
   /** True once the quote is paid, and by then the pool holds the proofs for it. */
@@ -222,7 +255,10 @@ export class CashuRail implements Rail {
   /** Whether the mint may be asked about this quote now (see QUOTE_CHECKS_PER_MINUTE above). */
   mayAskAbout(quote: string, t = Date.now(), background = false): boolean {
     const last = this.quoteAsked.get(quote);
-    if (last && t - last.at < Math.min(QUOTE_CHECK_STEP_MS * (last.times + 1), QUOTE_CHECK_MAX_MS)) return false;
+    if (last) {
+      const gap = last.times % QUOTE_REST_EVERY === 0 ? QUOTE_REST_MS : Math.min(QUOTE_CHECK_STEP_MS * (last.times + 1), QUOTE_CHECK_MAX_MS);
+      if (t - last.at < gap) return false;
+    }
     this.quoteAsks = this.quoteAsks.filter((at) => t - at < 60_000);
     const budget = background ? QUOTE_CHECKS_PER_MINUTE : QUOTE_CHECKS_PER_MINUTE - QUOTE_CHECKS_FOR_SWEEP;
     if (this.quoteAsks.length >= budget) return false;
@@ -236,8 +272,13 @@ export class CashuRail implements Rail {
 
   private async mintQuote(quote: string): Promise<boolean> {
     const w = await this.wallet();
-    const q = await w.checkMintQuoteBolt11(quote);
-    if (q.state === MintQuoteState.UNPAID) return false;
+    // A mint that says "too many requests" has not said the invoice is unpaid
+    // or paid. Treat it as "not yet" and ask again later.
+    const q = await w.checkMintQuoteBolt11(quote).catch((e) => {
+      if (rateLimited(e)) return null;
+      throw e;
+    });
+    if (!q || q.state === MintQuoteState.UNPAID) return false;
     const amount = Amount.from(q.amount).toNumber();
     if (q.state === MintQuoteState.ISSUED) {
       // Paid and issued, but we have no record of it: the process died between
@@ -289,7 +330,15 @@ export class CashuRail implements Rail {
   async receiveEcash(token: string): Promise<EcashReceipt> {
     const { sats: offered } = this.inspectEcash(token);
     const w = await this.wallet();
-    const swap = await this.tracked(() => w.receive(token.trim()));
+    // A token minted after the mint rotated its keys names a keyset this wallet
+    // has not seen. The library can't read such a token, so it never gets as
+    // far as refreshing by itself: load the mint's keysets again first.
+    try {
+      w.decodeToken(token.trim());
+    } catch {
+      await w.loadMint(true).catch(() => {});
+    }
+    const swap = await this.tracked(() => patiently(() => w.receive(token.trim()), 3, 1000));
     let proofs = swap.result;
     if (!proofs) {
       if (isSpentError(swap.error)) throw bad("this token has already been redeemed");
@@ -369,11 +418,18 @@ export class CashuRail implements Rail {
     // them pending run with no await in between, so two payouts can't pick the
     // same proofs. Overpayment is returned by the mint as change.
     const need = amount + Amount.from(quote.fee_reserve).toNumber();
-    const pool = this.rows("unspent");
-    const picked = w.selectProofsToSend(pool, need, true).send;
-    const pickedSats = total(picked);
-    if (pickedSats < need + w.getFeesForProofs(picked).toNumber()) {
-      throw new RailError(`the pool holds ${total(pool)} sats of ecash; this payout needs ${need} plus input fees`, true);
+    // Only proofs on keysets the mint still lists can be spent. After a mint is
+    // reset, or the database is pointed at another mint, the rest are dead
+    // weight: leave them out instead of letting them stop every payout.
+    const pool = this.rows("unspent").filter((p) => w.keyChain.isUnitKeyset(p.id));
+    let picked: ProofLike[];
+    try {
+      picked = w.selectProofsToSend(pool, need, true).send;
+      if (total(picked) < need + w.getFeesForProofs(picked).toNumber()) {
+        throw new Error(`the pool holds ${total(pool)} sats of ecash; this payout needs ${need} plus input fees`);
+      }
+    } catch (e) {
+      throw new RailError((e as Error).message, true); // nothing was sent
     }
     tx(this.db, () => this.setState(picked, "pending", quote.quote));
 
