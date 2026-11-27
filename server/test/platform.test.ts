@@ -414,6 +414,13 @@ describe("lightning address resolver", () => {
     await assert.rejects(r("a@wallet.example"));
     await assert.rejects(makeResolver(fakeFetch({}, false))("a@wallet.example"));
   });
+
+  test("a wallet can't point its callback at an internal host", async () => {
+    for (const callback of ["https://127.0.0.1/cb", "https://localhost:8443/cb", "https://[::1]/cb", "https://printer.local/cb", "https://db.internal/cb", "http://w.example/cb"]) {
+      const r = makeResolver(fakeFetch({ tag: "payRequest", callback, minSendable: 1000, maxSendable: 1e9 }));
+      await assert.rejects(r("a@wallet.example"), /private host|non-https/, callback);
+    }
+  });
 });
 
 describe("cents and sats", () => {

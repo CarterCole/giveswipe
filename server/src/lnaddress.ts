@@ -14,15 +14,19 @@ export type Resolver = (address: string) => Promise<LnurlPay>;
 
 const ADDRESS = /^([a-z0-9._+-]{1,64})@((?:[a-z0-9-]{1,63}\.)+[a-z]{2,63})$/;
 
+/** The server fetches these hosts, so IP addresses and internal names are out. */
+function isPublicHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  return !(isIP(h) || h === "localhost" || /\.(localhost|local|internal|lan|home\.arpa)$/.test(h));
+}
+
 export function normalizeLightningAddress(raw: string): { user: string; domain: string; address: string } {
   const address = String(raw ?? "").trim().toLowerCase().replace(/^lightning:/, "");
   const m = ADDRESS.exec(address);
   if (!m) throw bad("lightning address must look like name@wallet-domain.com");
   const [, user, domain] = m;
   // The server fetches this domain, so keep it off internal hosts.
-  if (isIP(domain) || domain === "localhost" || domain.endsWith(".local") || domain.endsWith(".internal")) {
-    throw bad("lightning address must use a public domain");
-  }
+  if (!isPublicHost(domain)) throw bad("lightning address must use a public domain");
   return { user, domain, address };
 }
 
@@ -46,6 +50,13 @@ export function makeResolver(fetchImpl: typeof fetch = fetch): Resolver {
       throw bad(`${address} is not a Lightning Address that can receive payments`);
     }
     if (!body.callback.startsWith("https://")) throw bad(`${address} returned a non-https callback`);
+    // The wallet's server picks this URL and we fetch it at every payout, so it
+    // gets the same rule as the address itself.
+    let callbackHost = "";
+    try {
+      callbackHost = new URL(body.callback).hostname;
+    } catch {}
+    if (!callbackHost || !isPublicHost(callbackHost)) throw bad(`${address} returned a callback on a private host`);
     const minSendableMsat = Number(body.minSendable);
     const maxSendableMsat = Number(body.maxSendable);
     if (!(minSendableMsat > 0) || !(maxSendableMsat >= minSendableMsat)) {
