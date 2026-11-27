@@ -1,13 +1,20 @@
 // A "rail" is how money actually moves. GiveSwipe keeps its own ledger of
 // micro-donations and only touches the rail to (a) take a donor's top-up into
 // the platform's pool wallet and (b) pay a charity one batched Lightning payment.
+//
+// The cashu rail is the primary one: the pool is Cashu ecash held at one mint,
+// donors can top up by handing over an ecash token, and the mint pays charities.
 import { randomUUID } from "node:crypto";
+import { CashuRail } from "./cashu-rail.ts";
 import type { Config } from "./config.ts";
+import type { DB } from "./db.ts";
 import type { Resolver } from "./lnaddress.ts";
 import { makePriceFeed, NwcRail } from "./nwc-rail.ts";
 
 export type Invoice = { id: string; bolt11: string; sats: number };
 export type PaymentResult = { ref: string; feeSats: number };
+export type EcashReceipt = { sats: number; feeSats: number };
+export type PoolStatus = { mint: string; unspentSats: number; pendingSats: number; proofs: number };
 
 /**
  * Thrown by payLightningAddress. `definite` means the rail is sure no money
@@ -29,6 +36,16 @@ export interface Rail {
   createInvoice(sats: number, memo: string): Promise<Invoice>;
   isInvoicePaid(invoiceId: string): Promise<boolean>;
   payLightningAddress(address: string, sats: number, memo: string): Promise<PaymentResult>;
+
+  // ---- ecash (cashu rail only) ----
+  /** The mint whose ecash this rail accepts. */
+  mintUrl?: string;
+  /** Read a token without redeeming it. Throws a 400 HttpError if it can't be accepted. */
+  inspectEcash?(token: string): { sats: number };
+  /** Swap a donor's token into the pool, so it can't be spent twice. */
+  receiveEcash?(token: string): Promise<EcashReceipt>;
+  /** What the pool holds, after asking the mint about proofs left pending. */
+  poolStatus?(): Promise<PoolStatus>;
 }
 
 /** In-memory rail for development and tests. Nothing real moves. */
@@ -137,7 +154,10 @@ export class CoinosRail implements Rail {
   }
 }
 
-export function makeRail(config: Config, resolve: Resolver): Rail {
+export function makeRail(config: Config, resolve: Resolver, db: DB): Rail {
+  if (config.rail === "cashu") {
+    return new CashuRail({ mintUrl: config.cashuMintUrl, db, resolve, price: makePriceFeed(config.priceUrl) });
+  }
   if (config.rail === "nwc") {
     return new NwcRail({ connectionString: config.nwcUrl, resolve, price: makePriceFeed(config.priceUrl) });
   }

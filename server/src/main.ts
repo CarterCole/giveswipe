@@ -1,6 +1,7 @@
 import { buildApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { now, openDb } from "./db.ts";
+import { type DomainVerifier, makeDomainVerifier } from "./domains.ts";
 import { makeResolver, normalizeLightningAddress, type Resolver } from "./lnaddress.ts";
 import { makeRail } from "./rails.ts";
 
@@ -25,8 +26,24 @@ const resolve: Resolver =
       }
     : realResolver;
 
-const rail = makeRail(config, resolve);
-const { server, ledger } = buildApp({ config, db, rail, resolve });
+// Same for charity websites at *.test: they verify without any lookup.
+const realVerifier = makeDomainVerifier();
+const verifyDomain: DomainVerifier =
+  config.rail === "mock"
+    ? async (domain, website, token) =>
+        domain.endsWith(".test")
+          ? { verified: true, method: "dev", attempts: [{ method: "dev", where: domain, result: "*.test verifies on the mock rail" }] }
+          : realVerifier(domain, website, token)
+    : realVerifier;
+
+const rail = makeRail(config, resolve, db);
+const { server, ledger } = buildApp({ config, db, rail, resolve, verifyDomain });
+
+// Proofs left pending by a melt that was interrupted: ask the mint how it ended.
+rail
+  .poolStatus?.()
+  .then((p) => console.log(`[giveswipe] ecash pool at ${p.mint}: ${p.unspentSats} sats in ${p.proofs} proofs, ${p.pendingSats} pending`))
+  .catch((e) => console.error("[giveswipe] could not check the ecash pool:", (e as Error).message));
 
 setInterval(() => {
   ledger

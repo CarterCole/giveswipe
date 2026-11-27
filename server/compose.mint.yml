@@ -1,0 +1,18 @@
+# A throwaway Cashu mint for development and the cashu rail's tests.
+# FakeWallet stands in for Lightning: invoices pay themselves and no money moves.
+#   docker compose -f server/compose.mint.yml up -d
+#   CASHU_MINT_URL=http://localhost:3338 ADMIN_TOKEN=dev-admin npm run dev
+services:
+  mint:
+    image: cashubtc/nutshell:0.22.1
+    command: poetry run mint
+    ports:
+      - "3338:3338"
+    environment:
+      MINT_BACKEND_BOLT11_SAT: FakeWallet
+      MINT_LISTEN_HOST: 0.0.0.0
+      MINT_LISTEN_PORT: "3338"
+      # Dev only. A real mint's key is a secret.
+      MINT_PRIVATE_KEY: giveswipe-dev-only-not-a-secret
+      # Charge input fees like many real mints do, so fee handling is exercised.
+      MINT_INPUT_FEE_PPK: "100"

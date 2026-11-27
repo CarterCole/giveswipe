@@ -1,6 +1,7 @@
 // Lightning Address (LUD-16) resolution: name@domain -> LNURL-pay endpoint.
 import { isIP } from "node:net";
 import { bad } from "./errors.ts";
+import { bolt11AmountMsat } from "./nwc.ts";
 
 export type LnurlPay = {
   address: string;
@@ -52,4 +53,32 @@ export function makeResolver(fetchImpl: typeof fetch = fetch): Resolver {
     }
     return { address, callback: body.callback, minSendableMsat, maxSendableMsat };
   };
+}
+
+/**
+ * Ask a Lightning Address for an invoice for exactly `sats` (LNURL-pay), and
+ * refuse one for any other amount. Every rail pays charities through this.
+ */
+export async function fetchInvoice(
+  resolve: Resolver,
+  fetchImpl: typeof fetch,
+  address: string,
+  sats: number,
+): Promise<string> {
+  const ln = await resolve(address);
+  const msat = sats * 1000;
+  if (msat < ln.minSendableMsat || msat > ln.maxSendableMsat) {
+    throw new Error(`${sats} sats is outside what ${address} accepts`);
+  }
+  const url = new URL(ln.callback);
+  url.searchParams.set("amount", String(msat));
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000), redirect: "error" });
+  const body: any = await res.json().catch(() => ({}));
+  if (!res.ok || body?.status === "ERROR" || typeof body?.pr !== "string") {
+    throw new Error(`${address} did not return an invoice: ${body?.reason ?? `HTTP ${res.status}`}`);
+  }
+  // Never pay an invoice for a different amount than we asked for.
+  const got = bolt11AmountMsat(body.pr);
+  if (got !== msat) throw new Error(`${address} returned an invoice for ${got} msat, expected ${msat}`);
+  return body.pr;
 }

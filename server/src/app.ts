@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { CATEGORIES, Charities } from "./charities.ts";
 import type { Config } from "./config.ts";
 import type { DB } from "./db.ts";
+import { type DomainVerifier, makeDomainVerifier } from "./domains.ts";
 import { HttpError, notFound, unauthorized } from "./errors.ts";
 import { makeHandler, type Req, Router, rateLimit } from "./http.ts";
 import type { Resolver } from "./lnaddress.ts";
@@ -25,14 +26,16 @@ const bearer = (req: Req) => {
   return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
 };
 
-export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Resolver }) {
+export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Resolver; verifyDomain?: DomainVerifier }) {
   const { config, db, rail, resolve } = opts;
   const ledger = new Ledger(db, rail, config);
-  const charities = new Charities(db, resolve);
+  const charities = new Charities(db, resolve, opts.verifyDomain ?? makeDomainVerifier());
   const r = new Router();
 
-  const applyLimit = rateLimit(5, 60 * 60 * 1000);
+  const applyLimit = rateLimit(config.applyLimitPerHour, 60 * 60 * 1000);
   const signupLimit = rateLimit(20, 60 * 60 * 1000);
+  const verifyLimit = rateLimit(30, 60 * 60 * 1000);
+  const ecashLimit = rateLimit(30, 60 * 60 * 1000);
   const adminKey = Buffer.from(config.adminToken);
 
   const donor = (req: Req) => {
@@ -48,6 +51,9 @@ export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Re
   // ---- public ----
   r.get("/api/health", () => ({ ok: true, rail: rail.name }));
   r.get("/api/config", () => ({
+    rail: rail.name,
+    // Present when donors can top up by pasting a Cashu token from this mint.
+    ecash: rail.receiveEcash && rail.mintUrl ? { mint: rail.mintUrl } : null,
     maxDonationCents: config.maxDonationCents,
     dailyCapCents: config.dailyCapCents,
     payoutMinCents: config.payoutMinCents,
@@ -65,6 +71,10 @@ export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Re
   r.get("/api/charities/applications/:id", (req) =>
     charities.status(req.params.id, req.query.get("token") ?? ""),
   );
+  r.post("/api/charities/applications/:id/verify-domain", (req) => {
+    verifyLimit(req.ip);
+    return charities.verifyOwned(req.params.id, String(req.body?.token ?? ""));
+  });
 
   // ---- donors ----
   r.post("/api/users", (req) => {
@@ -74,6 +84,11 @@ export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Re
   r.get("/api/me", (req) => ledger.summary(donor(req).id));
   r.post("/api/topups", (req) => ledger.createTopup(donor(req).id, req.body?.cents));
   r.get("/api/topups/:id", (req) => ledger.refreshTopup(donor(req).id, req.params.id));
+  r.post("/api/topups/ecash", (req) => {
+    const u = donor(req);
+    ecashLimit(u.id);
+    return ledger.redeemEcash(u.id, req.body?.token);
+  });
   r.post("/api/donations", (req) => ledger.donate(donor(req).id, req.body?.donations));
   r.get("/api/donations", (req) => ({ charities: ledger.history(donor(req).id) }));
 
@@ -81,6 +96,11 @@ export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Re
   r.get("/api/admin/charities", (req) => {
     admin(req);
     return { charities: charities.listForAdmin(req.query.get("status") ?? "pending") };
+  });
+  r.post("/api/admin/charities/:id/verify-domain", async (req) => {
+    admin(req);
+    const check = await charities.checkDomain(req.params.id);
+    return { check, charity: charities.listForAdmin("all").find((c) => c.id === req.params.id) };
   });
   r.post("/api/admin/charities/:id/review", (req) => {
     admin(req);
@@ -98,15 +118,17 @@ export function buildApp(opts: { config: Config; db: DB; rail: Rail; resolve: Re
     admin(req);
     return ledger.settle();
   });
-  r.get("/api/admin/stats", (req) => {
+  r.get("/api/admin/stats", async (req) => {
     admin(req);
+    let pool: unknown = null;
+    if (rail.poolStatus) pool = await rail.poolStatus().catch((e) => ({ error: (e as Error).message }));
     const counts = Object.fromEntries(
       (db.prepare(`SELECT status, COUNT(*) AS n FROM charities GROUP BY status`).all() as any[]).map((x) => [
         x.status,
         x.n,
       ]),
     );
-    return { charities: counts, ledger: ledger.reconcile() };
+    return { rail: rail.name, charities: counts, ledger: ledger.reconcile(), pool };
   });
 
   // ---- dev only: pretend a top-up invoice was paid ----

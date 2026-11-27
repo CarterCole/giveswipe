@@ -46,3 +46,6 @@ app-example
 server/*.db
 server/*.db-shm
 server/*.db-wal
+
+# Upstream coinos-server clone used for local testing; not part of GiveSwipe
+/backend/

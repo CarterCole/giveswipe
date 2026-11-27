@@ -1,8 +1,9 @@
 // The micro-donation ledger.
 //
 // Money flow:
-//   1. Donor tops up (e.g. $5) by paying a Lightning invoice into the platform
-//      pool wallet. Their balance is credited in cents at the quoted rate.
+//   1. Donor tops up (e.g. $5) by handing over a Cashu ecash token, or by paying
+//      a Lightning invoice into the platform pool wallet. Their balance is
+//      credited in cents at the current rate.
 //   2. Each right-swipe debits 1-5 cents and records a pending donation. No
 //      money moves; this is a ledger write, so it is free and instant.
 //   3. A settlement job sums each charity's pending donations and, once the
@@ -13,7 +14,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Config } from "./config.ts";
 import { type DB, now, tx } from "./db.ts";
 import { bad, HttpError, notFound } from "./errors.ts";
-import { centsToSatsCeil, centsToSatsFloor } from "./money.ts";
+import { centsToSatsCeil, centsToSatsFloor, formatCents, satsToCentsFloor } from "./money.ts";
 import { type Rail, RailError } from "./rails.ts";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -104,7 +105,55 @@ export class Ledger {
 
   topupView(id: string) {
     const t: any = this.db.prepare(`SELECT * FROM topups WHERE id = ?`).get(id);
-    return { id: t.id, cents: t.cents, sats: t.sats, bolt11: t.bolt11, status: t.status, createdAt: t.created_at };
+    return {
+      id: t.id,
+      method: t.method,
+      cents: t.cents,
+      sats: t.sats,
+      bolt11: t.bolt11,
+      status: t.status,
+      createdAt: t.created_at,
+    };
+  }
+
+  /**
+   * Top up with a Cashu token. The rail swaps it into the pool first (so the
+   * donor can't spend it again), then the donor is credited for what arrived.
+   */
+  async redeemEcash(userId: string, raw: unknown) {
+    const rail = this.rail;
+    if (!rail.inspectEcash || !rail.receiveEcash) throw bad("this server does not take ecash top-ups");
+    const token = typeof raw === "string" ? raw.trim().replace(/^cashu:/i, "") : "";
+    if (!token) throw bad("paste a Cashu token");
+    if (token.length > 32_000) throw bad("that token is too large");
+    const tokenId = `ecash:${hash(token)}`;
+    if (this.db.prepare(`SELECT 1 FROM topups WHERE invoice_id = ?`).get(tokenId)) {
+      throw bad("this token has already been redeemed");
+    }
+
+    const { sats: offered } = rail.inspectEcash(token);
+    const rate = await rail.btcUsd();
+    const worth = satsToCentsFloor(offered, rate);
+    if (worth < this.config.maxDonationCents) {
+      throw bad(`that token is worth ${worth}¢; the smallest top-up is one swipe (${this.config.maxDonationCents}¢)`);
+    }
+    if (worth > this.config.maxTopupCents) {
+      throw bad(`top-ups are limited to ${formatCents(this.config.maxTopupCents)}; that token is worth ${formatCents(worth)}`);
+    }
+
+    const got = await rail.receiveEcash(token);
+    const cents = satsToCentsFloor(got.sats, rate);
+    const id = randomUUID();
+    tx(this.db, () => {
+      this.db
+        .prepare(
+          `INSERT INTO topups (id, user_id, cents, sats, invoice_id, bolt11, status, method, created_at, paid_at)
+           VALUES (?, ?, ?, ?, ?, '', 'paid', 'ecash', ?, ?)`,
+        )
+        .run(id, userId, cents, got.sats, tokenId, now(), now());
+      this.db.prepare(`UPDATE users SET balance_cents = balance_cents + ? WHERE id = ?`).run(cents, userId);
+    });
+    return { ...this.topupView(id), feeSats: got.feeSats };
   }
 
   /** Ask the rail whether the invoice is paid; credit the donor exactly once. */

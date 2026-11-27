@@ -4,6 +4,7 @@ import { after, before, describe, test } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDb } from "../src/db.ts";
+import { makeDomainVerifier, metaTokens } from "../src/domains.ts";
 import { bad } from "../src/errors.ts";
 import { makeResolver, type Resolver } from "../src/lnaddress.ts";
 import { MockRail } from "../src/rails.ts";
@@ -16,6 +17,29 @@ const resolve: Resolver = async (raw) => {
   if (!address.endsWith("@good.example")) throw bad("unreachable");
   return { address, callback: "https://good.example/cb", minSendableMsat: 1000, maxSendableMsat: 1e11 };
 };
+
+// A small fake internet for domain verification: TXT records, web pages, and
+// hosts that resolve to private addresses.
+const txt = new Map<string, string[][]>();
+const web = new Map<string, { body?: string; location?: string; status?: number }>();
+const privateHosts = new Set<string>();
+const verifyDomain = makeDomainVerifier({
+  resolveTxt: async (name) => {
+    const r = txt.get(name);
+    if (!r) throw Object.assign(new Error("no data"), { code: "ENODATA" });
+    return r;
+  },
+  lookup: async (host) => (privateHosts.has(host) ? ["10.0.0.5"] : ["93.184.216.34"]),
+  fetchImpl: (async (url: URL | string) => {
+    const page = web.get(String(url));
+    if (!page) return new Response("not found", { status: 404 });
+    if (page.location) return new Response(null, { status: 301, headers: { location: page.location } });
+    return new Response(page.body ?? "", { status: page.status ?? 200 });
+  }) as typeof fetch,
+});
+
+/** Publish the DNS TXT record an application was asked for. */
+const publishTxt = (applied: any) => txt.set(applied.verification.domain, [[applied.verification.dns.value]]);
 
 let base = "";
 let rail: MockRail;
@@ -45,9 +69,10 @@ before(async () => {
     dbPath: ":memory:",
     dailyCapCents: 300,
     payoutMinCents: 100,
+    applyLimitPerHour: 1000,
   };
   rail = new MockRail();
-  app = buildApp({ config, db: openDb(":memory:"), rail, resolve });
+  app = buildApp({ config, db: openDb(":memory:"), rail, resolve, verifyDomain });
   await new Promise<void>((ok) => app.server.listen(0, ok));
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 });
@@ -78,11 +103,20 @@ describe("charity approval queue", () => {
     assert.equal(q.body.charities.length, 1);
     assert.equal(q.body.charities[0].lightningAddress, "donate1@good.example");
 
+    // approval needs a verified domain
+    const early = await call("POST", `/api/admin/charities/${a.body.id}/review`, { decision: "approve" }, ADMIN);
+    assert.equal(early.status, 409);
+    assert.match(early.body.error, /charity1\.example\.org is not verified/);
+    publishTxt(a.body);
+
     const rev = await call("POST", `/api/admin/charities/${a.body.id}/review`, { decision: "approve" }, ADMIN);
     assert.equal(rev.body.status, "approved");
+    assert.equal(rev.body.domainVerified, true);
+    assert.equal(rev.body.domainMethod, "dns");
     const listed = await call("GET", "/api/charities");
     assert.equal(listed.body.charities.length, 1);
     assert.equal(listed.body.charities[0].lightningAddress, undefined, "public list hides payout details");
+    assert.equal(listed.body.charities[0].verifiedDomain, "charity1.example.org");
   });
 
   test("duplicate lightning address is refused", async () => {
@@ -202,6 +236,7 @@ describe("payout failures", () => {
     await call("POST", `/api/dev/topups/${t.body.id}/pay`);
     await call("GET", `/api/topups/${t.body.id}`, undefined, token);
     const a = await call("POST", "/api/charities/apply", application(3));
+    publishTxt(a.body);
     await call("POST", `/api/admin/charities/${a.body.id}/review`, { decision: "approve" }, ADMIN);
     charityId = a.body.id;
   });
@@ -249,6 +284,116 @@ describe("payout failures", () => {
   });
 });
 
+describe("domain verification", () => {
+  const apply = async (n: number, extra: object = {}) => {
+    const a = await call("POST", "/api/charities/apply", { ...application(n), ...extra });
+    assert.equal(a.status, 200, JSON.stringify(a.body));
+    return a.body;
+  };
+  const check = (a: any) =>
+    call("POST", `/api/charities/applications/${a.id}/verify-domain`, { token: a.statusToken });
+
+  test("an application gets a token and three ways to publish it", async () => {
+    const a = await apply(20, { website: "https://www.charity20.example.org/about" });
+    const v = a.verification;
+    assert.equal(v.domain, "charity20.example.org", "www. is dropped");
+    assert.match(v.token, /^[0-9a-f]{32}$/);
+    assert.deepEqual(v.dns.names, ["charity20.example.org", "_giveswipe.charity20.example.org"]);
+    assert.equal(v.dns.value, `giveswipe-verification=${v.token}`);
+    assert.equal(v.file.url, "https://charity20.example.org/.well-known/giveswipe-verification.txt");
+    assert.equal(v.meta.tag, `<meta name="giveswipe-verification" content="${v.token}">`);
+  });
+
+  test("the status page check reports what it tried, then passes on a TXT record under _giveswipe", async () => {
+    const a = await apply(21);
+    const first = await check(a);
+    assert.equal(first.body.check.verified, false);
+    assert.equal(first.body.check.attempts.length, 4);
+    assert.equal(first.body.application.domainVerified, false);
+    assert.match(first.body.application.domainError, /no TXT records/);
+
+    txt.set("_giveswipe.charity21.example.org", [["giveswipe-verification=", a.verification.token]]); // split chunks
+    const second = await check(a);
+    assert.equal(second.body.check.verified, true);
+    assert.equal(second.body.check.method, "dns");
+    assert.equal(second.body.application.domainVerified, true);
+  });
+
+  test("a wrong token is called out", async () => {
+    const a = await apply(22);
+    txt.set("charity22.example.org", [["giveswipe-verification=0000"]]);
+    const r = await check(a);
+    assert.equal(r.body.check.verified, false);
+    assert.match(r.body.check.attempts[0].result, /different token/);
+  });
+
+  test("file under /.well-known passes", async () => {
+    const a = await apply(23);
+    web.set(a.verification.file.url, { body: `${a.verification.file.contents}\n` });
+    const r = await check(a);
+    assert.equal(r.body.check.method, "file");
+  });
+
+  test("meta tag on the home page passes, following a redirect to www", async () => {
+    const a = await apply(24);
+    web.set("https://charity24.example.org/", { location: "https://www.charity24.example.org/" });
+    web.set("https://www.charity24.example.org/", {
+      body: `<html><head><meta content='${a.verification.token}' name="giveswipe-verification" /></head></html>`,
+    });
+    const r = await check(a);
+    assert.equal(r.body.check.method, "meta");
+  });
+
+  test("redirects off the domain, plain http and private addresses don't count", async () => {
+    const a = await apply(25);
+    web.set(a.verification.file.url, { location: "https://elsewhere.example.net/token.txt" });
+    web.set("https://charity25.example.org/", { location: "http://charity25.example.org/" });
+    const r = await check(a);
+    assert.equal(r.body.check.verified, false);
+    assert.match(r.body.check.attempts[2].result, /another domain/);
+    assert.match(r.body.check.attempts[3].result, /off https/);
+
+    const b = await apply(26);
+    privateHosts.add("charity26.example.org");
+    web.set(b.verification.file.url, { body: b.verification.file.contents });
+    const r2 = await check(b);
+    assert.equal(r2.body.check.verified, false);
+    assert.match(r2.body.check.attempts[2].result, /private address/);
+  });
+
+  test("websites on IP addresses or internal names are refused at apply time", async () => {
+    for (const website of ["https://10.1.2.3", "https://intranet.local", "https://localhost"]) {
+      const r = await call("POST", "/api/charities/apply", { ...application(27), website });
+      assert.equal(r.status, 400, website);
+    }
+  });
+
+  test("a domain that stops verifying can't be approved", async () => {
+    const a = await apply(28);
+    publishTxt(a);
+    assert.equal((await check(a)).body.check.verified, true);
+    txt.delete(a.verification.domain);
+    const rev = await call("POST", `/api/admin/charities/${a.id}/review`, { decision: "approve" }, ADMIN);
+    assert.equal(rev.status, 409);
+    const s = await call("GET", `/api/charities/applications/${a.id}?token=${a.statusToken}`);
+    assert.equal(s.body.domainVerified, false);
+  });
+
+  test("meta tag parsing handles attribute order and quoting", () => {
+    const html = `<meta name=giveswipe-verification content=abc><META CONTENT="def" NAME="GiveSwipe-Verification"><meta name="other" content="zzz">`;
+    assert.deepEqual(metaTokens(html), ["abc", "def"]);
+  });
+});
+
+describe("ecash on a rail without a mint", () => {
+  test("config says so and the endpoint refuses", async () => {
+    assert.equal((await call("GET", "/api/config")).body.ecash, null);
+    const token = (await call("POST", "/api/users")).body.token;
+    const r = await call("POST", "/api/topups/ecash", { token: "cashuBxyz" }, token);
+    assert.equal(r.status, 400);
+  });
+});
+
 describe("lightning address resolver", () => {
   const fakeFetch = (body: unknown, ok = true) =>
     (async () => ({ ok, status: ok ? 200 : 404, json: async () => body })) as unknown as typeof fetch;
@@ -268,5 +413,17 @@ describe("lightning address resolver", () => {
     await assert.rejects(r("not-an-address"));
     await assert.rejects(r("a@wallet.example"));
     await assert.rejects(makeResolver(fakeFetch({}, false))("a@wallet.example"));
+  });
+});
+
+describe("cents and sats", () => {
+  test("round in the platform's favor without float drift", async () => {
+    const { centsToSatsCeil, centsToSatsFloor, satsToCentsFloor } = await import("../src/money.ts");
+    assert.equal(centsToSatsCeil(100, 100_000), 1000);
+    assert.equal(centsToSatsFloor(100, 100_000), 1000);
+    assert.equal(centsToSatsCeil(1, 97_123.45), 11); // 10.296... up
+    assert.equal(centsToSatsFloor(1, 97_123.45), 10);
+    assert.equal(satsToCentsFloor(1999, 100_000), 199);
+    assert.equal(satsToCentsFloor(2000, 100_000), 200);
   });
 });

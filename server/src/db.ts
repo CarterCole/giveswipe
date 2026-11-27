@@ -77,11 +77,52 @@ CREATE TABLE IF NOT EXISTS payouts (
   completed_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS payouts_charity ON payouts(charity_id, created_at);
+
+-- The platform's pool wallet on the cashu rail: ecash proofs from one mint.
+-- unspent: ours to spend. pending: handed to the mint in a melt that has not
+-- finished. spent: gone (melted, or swapped for the proofs that replaced them).
+CREATE TABLE IF NOT EXISTS cashu_proofs (
+  secret TEXT PRIMARY KEY,
+  keyset_id TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  c TEXT NOT NULL,
+  dleq TEXT,
+  state TEXT NOT NULL DEFAULT 'unspent' CHECK (state IN ('unspent', 'pending', 'spent')),
+  melt_quote TEXT,
+  source TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  spent_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS cashu_proofs_state ON cashu_proofs(state);
+
+-- Mint quotes (Lightning top-ups through the mint) we have turned into proofs,
+-- so a quote is never minted twice.
+CREATE TABLE IF NOT EXISTS cashu_mint_quotes (
+  quote TEXT PRIMARY KEY,
+  sats INTEGER NOT NULL,
+  issued_at INTEGER NOT NULL
+);
 `;
+
+// Columns added after the first release. SQLite has no ADD COLUMN IF NOT EXISTS.
+const ADDED_COLUMNS: [table: string, column: string, ddl: string][] = [
+  ["topups", "method", "TEXT NOT NULL DEFAULT 'lightning'"],
+  ["charities", "domain", "TEXT"],
+  ["charities", "domain_token", "TEXT"],
+  ["charities", "domain_verified_at", "INTEGER"],
+  ["charities", "domain_method", "TEXT"],
+  ["charities", "domain_checked_at", "INTEGER"],
+  ["charities", "domain_error", "TEXT"],
+];
 
 export function openDb(path: string): DB {
   const db = new DatabaseSync(path);
   db.exec(SCHEMA);
+  for (const [table, column, ddl] of ADDED_COLUMNS) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  }
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS topups_invoice ON topups(invoice_id)`);
   return db;
 }
 

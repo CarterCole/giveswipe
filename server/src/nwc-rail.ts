@@ -1,7 +1,7 @@
 // Moves GiveSwipe money through any NIP-47 (Nostr Wallet Connect) wallet,
 // e.g. a Coinos v3 wallet, Alby Hub or LNbits.
-import type { Resolver } from "./lnaddress.ts";
-import { bolt11AmountMsat, NwcClient, NwcError, NwcTimeout, type Transport } from "./nwc.ts";
+import { fetchInvoice, type Resolver } from "./lnaddress.ts";
+import { NwcClient, NwcError, NwcTimeout, type Transport } from "./nwc.ts";
 import { type Invoice, type PaymentResult, type Rail, RailError } from "./rails.ts";
 
 // Errors the wallet raises before it tries to pay, so nothing can have left it.
@@ -76,23 +76,8 @@ export class NwcRail implements Rail {
   }
 
   /** Ask the charity's wallet for an invoice for exactly `sats` (LNURL-pay). */
-  async fetchInvoice(address: string, sats: number): Promise<string> {
-    const ln = await this.resolve(address);
-    const msat = sats * 1000;
-    if (msat < ln.minSendableMsat || msat > ln.maxSendableMsat) {
-      throw new Error(`${sats} sats is outside what ${address} accepts`);
-    }
-    const url = new URL(ln.callback);
-    url.searchParams.set("amount", String(msat));
-    const res = await this.fetch(url, { signal: AbortSignal.timeout(10_000), redirect: "error" });
-    const body: any = await res.json().catch(() => ({}));
-    if (!res.ok || body?.status === "ERROR" || typeof body?.pr !== "string") {
-      throw new Error(`${address} did not return an invoice: ${body?.reason ?? `HTTP ${res.status}`}`);
-    }
-    // Never pay an invoice for a different amount than we asked for.
-    const got = bolt11AmountMsat(body.pr);
-    if (got !== msat) throw new Error(`${address} returned an invoice for ${got} msat, expected ${msat}`);
-    return body.pr;
+  fetchInvoice(address: string, sats: number): Promise<string> {
+    return fetchInvoice(this.resolve, this.fetch, address, sats);
   }
 
   async payLightningAddress(address: string, sats: number, _memo: string): Promise<PaymentResult> {

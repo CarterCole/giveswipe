@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
-export type RailName = "mock" | "nwc" | "coinos";
+export type RailName = "cashu" | "mock" | "nwc" | "coinos";
+const RAILS: RailName[] = ["cashu", "mock", "nwc", "coinos"];
 
 export type Config = {
   port: number;
@@ -15,7 +16,11 @@ export type Config = {
   minTopupCents: number;
   maxTopupCents: number;
   settleIntervalMs: number;
+  /** Charity applications allowed per IP per hour. */
+  applyLimitPerHour: number;
   rail: RailName;
+  /** The Cashu mint that holds the pool's ecash (cashu rail). */
+  cashuMintUrl: string;
   /** nostr+walletconnect:// string for the pool wallet. Secret: env only. */
   nwcUrl: string;
   priceUrl: string;
@@ -29,10 +34,9 @@ const int = (v: string | undefined, fallback: number) => {
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const rail = (env.GIVESWIPE_RAIL ?? "mock") as RailName;
-  if (rail !== "mock" && rail !== "nwc" && rail !== "coinos") {
-    throw new Error(`GIVESWIPE_RAIL must be "mock", "nwc" or "coinos", got ${rail}`);
-  }
+  // Cashu is the primary rail: setting a mint is enough to select it.
+  const rail = (env.GIVESWIPE_RAIL ?? (env.CASHU_MINT_URL ? "cashu" : "mock")) as RailName;
+  if (!RAILS.includes(rail)) throw new Error(`GIVESWIPE_RAIL must be one of ${RAILS.join(", ")}, got ${rail}`);
 
   let adminToken = env.ADMIN_TOKEN ?? "";
   if (!adminToken) {
@@ -51,7 +55,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     minTopupCents: int(env.MIN_TOPUP_CENTS, 100),
     maxTopupCents: int(env.MAX_TOPUP_CENTS, 5000),
     settleIntervalMs: int(env.SETTLE_INTERVAL_MS, 10 * 60 * 1000),
+    applyLimitPerHour: int(env.APPLY_LIMIT_PER_HOUR, 5),
     rail,
+    cashuMintUrl: (env.CASHU_MINT_URL ?? "").trim(),
     nwcUrl: env.NWC_URL ?? "",
     priceUrl: env.PRICE_URL ?? "https://mempool.space/api/v1/prices",
     coinos: {
@@ -61,6 +67,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
   };
 
+  if (rail === "cashu" && !/^https?:\/\/./.test(config.cashuMintUrl)) {
+    throw new Error("CASHU_MINT_URL must be the mint's URL, e.g. https://mint.example.com");
+  }
   if (rail === "nwc" && !config.nwcUrl.startsWith("nostr+walletconnect://")) {
     throw new Error("NWC_URL must be the pool wallet's nostr+walletconnect:// connection string");
   }
